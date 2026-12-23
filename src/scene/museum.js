@@ -104,7 +104,14 @@ export async function buildMuseum() {
     });
 
     if (roomDesc.type === 'foyer') {
-      const { group: foyerGroup, colliders } = createFoyer(totalExhibitionPhotos, roomDesc, mats);
+      const { group: foyerGroup, colliders, heroPhotoMesh, heroGlowMat } = createFoyer(
+        totalExhibitionPhotos,
+        roomDesc,
+        mats,
+        viewItems
+      );
+      if (heroPhotoMesh) photoMeshes.push(heroPhotoMesh);
+      if (heroGlowMat) animatedObjects.glowMaterials.push(heroGlowMat);
       if (roomDesc.friendshipDoorWall) {
         const sign = createFriendshipEntranceSign(mats, settings);
         positionWallBanner(
