@@ -142,4 +142,27 @@ describe('computeLayoutFromPhotos', () => {
       expect(matched).toBe(true);
     }
   });
+
+  it('elongates the friendship hall smoothly when holding 20 personal memories', () => {
+    const photos = Array.from({ length: 20 }, (_, i) => ({
+      id: `friendship-${String(i + 1).padStart(2, '0')}`,
+      collection: 'friendship',
+      section: 'friendship',
+      width: 1000,
+      height: 1000,
+    }));
+    const layout = computeLayoutFromPhotos(photos);
+    const fRoom = layout.rooms.find((r) => r.type === 'friendship');
+    expect(fRoom).toBeDefined();
+    expect(fRoom.photos).toHaveLength(20);
+    const longSide = Math.max(fRoom.width, fRoom.depth);
+    expect(longSide).toBeGreaterThanOrEqual(30);
+    // Zero overlap with foyer
+    const foyer = layout.rooms[0];
+    const ox = Math.min(foyer.position.x + foyer.width / 2, fRoom.position.x + fRoom.width / 2) -
+      Math.max(foyer.position.x - foyer.width / 2, fRoom.position.x - fRoom.width / 2);
+    const oz = Math.min(foyer.position.z + foyer.depth / 2, fRoom.position.z + fRoom.depth / 2) -
+      Math.max(foyer.position.z - foyer.depth / 2, fRoom.position.z - fRoom.depth / 2);
+    expect(ox > 0.001 && oz > 0.001).toBe(false);
+  });
 });

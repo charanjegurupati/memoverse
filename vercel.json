@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|assets/|personal-museum-bg-songs/|textures/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|memories/|personal-museum-bg-songs/|textures/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

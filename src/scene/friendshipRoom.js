@@ -136,8 +136,8 @@ function createOrnateGoldFrame(fMats, { textureUrl, photoWidth = 1200, photoHeig
  */
 function createFairyGarlands(fMats, width, depth, height) {
   const group = new THREE.Group();
-  const strandCount = 5;
-  const bulbsPerStrand = 11;
+  const strandCount = Math.max(5, Math.min(13, Math.round(depth / 2.6)));
+  const bulbsPerStrand = Math.max(9, Math.min(15, Math.round(width / 1.1)));
 
   for (let s = 0; s < strandCount; s++) {
     const z = -depth / 2 + 1.4 + (s / (strandCount - 1)) * (depth - 2.8);
@@ -389,8 +389,12 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Cozy woven burgundy & gold centerpiece rug
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.56, depth * 0.54), fMats.rugMat);
+  // Cozy woven burgundy & gold centerpiece rug (scales nicely along the elongated hall)
+  const isHallX = farWall === 'east' || farWall === 'west';
+  const rug = new THREE.Mesh(
+    new THREE.PlaneGeometry(isHallX ? width * 0.72 : width * 0.54, isHallX ? depth * 0.54 : depth * 0.72),
+    fMats.rugMat
+  );
   rug.rotation.x = -Math.PI / 2;
   rug.position.y = 0.016;
   rug.receiveShadow = true;
@@ -536,15 +540,33 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
   let photoIdx = 0;
   let quoteIdx = 0;
 
-  for (const sw of sideWalls) {
-    const slots = sw.segWidth >= 9.5 ? 3 : sw.segWidth >= 6.5 ? 2 : 1;
+  // Dynamically distribute ALL friendship photos evenly down both unbroken side walls
+  const totalSideWalls = Math.max(1, sideWalls.length);
+  const perWallTarget = Math.max(
+    Math.ceil(friendshipPhotos.length / totalSideWalls),
+    3
+  );
+
+  for (let wIdx = 0; wIdx < sideWalls.length; wIdx++) {
+    const sw = sideWalls[wIdx];
+    const remainingPhotos = Math.max(0, friendshipPhotos.length - photoIdx);
+    const wallsLeft = sideWalls.length - wIdx;
+    const minSlotsForPhotos = wallsLeft > 0 ? Math.ceil(remainingPhotos / wallsLeft) : 0;
+    const maxSlotsByWidth = Math.max(1, Math.floor((sw.segWidth - 2.6) / 2.5));
+    const slots = Math.min(maxSlotsByWidth, Math.max(3, Math.min(perWallTarget, minSlotsForPhotos || 3)));
+
+    const usableLen = Math.max(2.0, sw.segWidth - 3.6);
+    const stepLen = slots > 1 ? usableLen / (slots - 1) : usableLen;
+    const frameMaxW = slots === 1 ? 3.2 : Math.max(1.5, Math.min(2.35, stepLen - 0.65));
+    const frameMaxH = 2.55;
+
     for (let s = 0; s < slots; s++) {
-      const offsetFrac = slots === 1 ? 0 : ((s / (slots - 1)) - 0.5) * 0.62;
       const pos = sw.mesh.position.clone();
+      const lateral = slots === 1 ? 0 : (-usableLen / 2 + s * stepLen);
       if (sw.wall === 'north' || sw.wall === 'south') {
-        pos.x += offsetFrac * sw.segWidth;
+        pos.x += lateral;
       } else {
-        pos.z += offsetFrac * sw.segWidth;
+        pos.z += lateral;
       }
       const normal = new THREE.Vector3(0, 0, 1).applyEuler(sw.mesh.rotation);
 
@@ -560,15 +582,15 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
           textureUrl: url,
           photoWidth: photo.width,
           photoHeight: photo.height,
-          maxW: slots === 3 ? 2.65 : 3.2,
-          maxH: 2.35,
+          maxW: frameMaxW,
+          maxH: frameMaxH,
           photoMeta: { ...photo, collection: 'friendship' },
           viewIndex,
           lazyLoader,
           roomIndex,
         });
         frame.position.copy(pos);
-        frame.position.y = 2.65;
+        frame.position.y = 2.7;
         frame.rotation.copy(sw.mesh.rotation);
         frame.position.add(normal.clone().multiplyScalar(0.18));
         group.add(frame);
@@ -577,11 +599,12 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
           if (child.isMesh && child.userData?.isPhoto) photoMeshes.push(child);
         });
 
-        // Subtle warm quote line tucked gently above the frame wainscot zone when space allows
-        if (quoteIdx < quotes.length && s === Math.floor(slots / 2)) {
-          const qp = createQuotePlaque(fMats, quotes[quoteIdx % quotes.length]);
+        // Space editable poetic friendship quote plaques elegantly above the gallery row
+        const quoteStride = Math.max(1, Math.floor(slots / 3));
+        if (quoteIdx < quotes.length && (s % quoteStride === 0 || s === Math.floor(slots / 2))) {
+          const qp = createQuotePlaque(fMats, quotes[quoteIdx]);
           qp.position.copy(pos);
-          qp.position.y = 4.65;
+          qp.position.y = 4.9;
           qp.rotation.copy(sw.mesh.rotation);
           qp.position.add(normal.clone().multiplyScalar(0.17));
           group.add(qp);
@@ -590,10 +613,9 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
 
         photoIdx++;
       } else if (quoteIdx < quotes.length) {
-        // Fill remaining side wall bays gracefully with warm editable friendship caption plaques
         const qp = createQuotePlaque(fMats, quotes[quoteIdx]);
         qp.position.copy(pos);
-        qp.position.y = 2.65;
+        qp.position.y = 2.7;
         qp.rotation.copy(sw.mesh.rotation);
         qp.position.add(normal.clone().multiplyScalar(0.18));
         group.add(qp);
@@ -626,36 +648,44 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
     group.add(sc);
   }
 
-  // Intimate velvet bench facing the final message display
-  const { group: bench, collider: benchCol } = createLuxuryBench(sharedMats, { length: 2.5, width: 0.72 });
-  const benchDist = ((farWall === 'east' || farWall === 'west') ? width : depth) * 0.16;
-  bench.position.set(0, 0, 0);
-  if (farWall === 'south') { bench.position.z = benchDist; bench.rotation.y = 0; }
-  if (farWall === 'north') { bench.position.z = -benchDist; bench.rotation.y = 0; }
-  if (farWall === 'east')  { bench.position.x = benchDist; bench.rotation.y = Math.PI / 2; }
-  if (farWall === 'west')  { bench.position.x = -benchDist; bench.rotation.y = Math.PI / 2; }
-  group.add(bench);
-  colliders.push(benchCol);
+  // Scale chandeliers, fill lights, and benches smoothly for long friendship halls
+  const hallAxisX = farWall === 'east' || farWall === 'west';
+  const hallLength = hallAxisX ? width : depth;
+  const fixtureCount = hallLength >= 28 ? 3 : hallLength >= 18 ? 2 : 1;
 
-  // Warm golden chandelier overhead
-  const chandelier = createChandelier(
-    {
-      trimCreamMat: fMats.wainscotMat,
-      goldMat: fMats.goldMat,
-      brassMat: fMats.goldMat,
-      crystalMat: sharedMats.crystalMat,
-      bulbMat: fMats.fairyBulbMat,
-    },
-    { scale: 1.15, tiers: 2, addLight: true, lightIntensity: 26 }
-  );
-  chandelier.position.set(0, height, 0);
-  group.add(chandelier);
-  chandeliers.push(chandelier);
+  for (let i = 0; i < fixtureCount; i++) {
+    const frac = fixtureCount === 1 ? 0 : (i / (fixtureCount - 1) - 0.5) * 0.6;
+    const offset = frac * hallLength;
 
-  // Ambient intimate golden fill light
-  const warmFill = new THREE.PointLight(0xffcb82, 16, 26, 1.5);
-  warmFill.position.set(0, height - 1.5, 0);
-  group.add(warmFill);
+    const chandelier = createChandelier(
+      {
+        trimCreamMat: fMats.wainscotMat,
+        goldMat: fMats.goldMat,
+        brassMat: fMats.goldMat,
+        crystalMat: sharedMats.crystalMat,
+        bulbMat: fMats.fairyBulbMat,
+      },
+      { scale: 1.12, tiers: 2, addLight: true, lightIntensity: 26 }
+    );
+    chandelier.position.set(hallAxisX ? offset : 0, height, hallAxisX ? 0 : offset);
+    group.add(chandelier);
+    chandeliers.push(chandelier);
+
+    const warmFill = new THREE.PointLight(0xffcb82, 16, 26, 1.5);
+    warmFill.position.set(hallAxisX ? offset : 0, height - 1.5, hallAxisX ? 0 : offset);
+    group.add(warmFill);
+  }
+
+  // Intimate velvet bench(es) along the central axis facing the final message display
+  const benchOffsets = hallLength >= 22 ? [-hallLength * 0.14, hallLength * 0.24] : [hallLength * 0.16];
+  for (const rawDist of benchOffsets) {
+    const { group: bench, collider: benchCol } = createLuxuryBench(sharedMats, { length: 2.5, width: 0.72 });
+    const signedDist = (farWall === 'north' || farWall === 'west') ? -rawDist : rawDist;
+    bench.position.set(hallAxisX ? signedDist : 0, 0, hallAxisX ? 0 : signedDist);
+    bench.rotation.y = hallAxisX ? Math.PI / 2 : 0;
+    group.add(bench);
+    colliders.push(benchCol);
+  }
 
   group.position.set(roomDesc.position.x, 0, roomDesc.position.z);
 

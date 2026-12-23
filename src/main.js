@@ -418,7 +418,7 @@ function animate() {
     updatePhotoAim();
     if (elapsed - lastLazyCheck > 0.25 && museumHandle?.lazyLoader) {
       lastLazyCheck = elapsed;
-      museumHandle.lazyLoader.update(camera.position, 28);
+      museumHandle.lazyLoader.update(camera.position, 42);
     }
   }
 

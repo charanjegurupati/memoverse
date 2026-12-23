@@ -10,7 +10,54 @@ import { loadLocalSettings, saveLocalSettings, normalizeSettings } from './setti
 
 let detectedMode = null; // 'cloud' | 'local'
 let localAdminUnlocked = false;
+let bundledCache = null;
 const LOCAL_PASS_KEY = 'museum-local-admin-pass-v1';
+const BUNDLED_OVERRIDES_KEY = 'museum-bundled-overrides-v1';
+
+function loadBundledOverrides() {
+  try {
+    const raw = localStorage.getItem(BUNDLED_OVERRIDES_KEY);
+    return raw ? JSON.parse(raw) : { hidden: [], patches: {} };
+  } catch {
+    return { hidden: [], patches: {} };
+  }
+}
+
+function saveBundledOverrides(data) {
+  try {
+    localStorage.setItem(BUNDLED_OVERRIDES_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Load shared bundled photos committed in public/memories/manifest.json.
+ * These are visible immediately on every device (even without cloud Blob setup).
+ */
+async function loadBundledPhotos() {
+  if (bundledCache !== null) return bundledCache;
+  try {
+    const res = await fetchJsonWithTimeout('/memories/manifest.json', {}, 3500);
+    if (res.ok) {
+      const data = await res.json();
+      bundledCache = Array.isArray(data?.photos) ? data.photos : [];
+      return bundledCache;
+    }
+  } catch {
+    // Manifest optional
+  }
+  bundledCache = [];
+  return bundledCache;
+}
+
+function applyBundledOverrides(bundledPhotos) {
+  const { hidden = [], patches = {} } = loadBundledOverrides();
+  const hiddenSet = new Set(hidden.map(String));
+  return bundledPhotos
+    .filter((p) => !hiddenSet.has(String(p.id)))
+    .map((p) => (patches[p.id] ? { ...p, ...patches[p.id] } : p));
+}
 
 async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 2500) {
   const controller = new AbortController();
@@ -149,23 +196,25 @@ export async function logoutAdmin() {
 // ---------------------------------------------------------------------------
 
 export async function listPhotos() {
-  const mode = await detectStorageMode();
+  const [mode, rawBundled] = await Promise.all([detectStorageMode(), loadBundledPhotos()]);
+  const bundled = applyBundledOverrides(rawBundled);
+
   if (mode === 'cloud') {
     const res = await fetchJsonWithTimeout('/api/photos', {}, 5000);
     if (!res.ok) throw new Error('Failed to load gallery photographs.');
     const data = await res.json();
-    return Array.isArray(data.photos) ? data.photos : [];
+    const cloudPhotos = Array.isArray(data.photos) ? data.photos : [];
+    const cloudIds = new Set(cloudPhotos.map((p) => String(p.id)));
+    return [...bundled.filter((p) => !cloudIds.has(String(p.id))), ...cloudPhotos];
   }
-  return getAllPhotos();
+
+  const localPhotos = await getAllPhotos();
+  return [...bundled, ...localPhotos];
 }
 
 export async function countPhotos() {
-  const mode = await detectStorageMode();
-  if (mode === 'cloud') {
-    const photos = await listPhotos();
-    return photos.length;
-  }
-  return getPhotoCount();
+  const photos = await listPhotos();
+  return photos.length;
 }
 
 export async function addPhotoItem({
@@ -223,6 +272,15 @@ export async function addPhotoItem({
 
 export async function updatePhotoItem(id, patch) {
   const mode = await detectStorageMode();
+  const isBundled = typeof id === 'string' && id.startsWith('friendship-');
+
+  if (isBundled && mode !== 'cloud') {
+    const overrides = loadBundledOverrides();
+    overrides.patches[id] = { ...(overrides.patches[id] || {}), ...patch };
+    saveBundledOverrides(overrides);
+    return { id, ...overrides.patches[id] };
+  }
+
   if (mode === 'cloud') {
     const payload = { id, ...patch };
     if (patch.blob) {
@@ -248,6 +306,15 @@ export async function replacePhotoImage(id, { blob, name, width, height }) {
 
 export async function removePhotoItem(id) {
   const mode = await detectStorageMode();
+  const isBundled = typeof id === 'string' && id.startsWith('friendship-');
+
+  if (isBundled && mode !== 'cloud') {
+    const overrides = loadBundledOverrides();
+    if (!overrides.hidden.includes(String(id))) overrides.hidden.push(String(id));
+    saveBundledOverrides(overrides);
+    return true;
+  }
+
   if (mode === 'cloud') {
     const res = await fetchJsonWithTimeout(`/api/photos?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -274,9 +341,18 @@ export async function reorderPhotoItems(orderedIds) {
     return true;
   }
 
+  const overrides = loadBundledOverrides();
+  let touchedBundled = false;
   for (let i = 0; i < orderedIds.length; i++) {
-    await updatePhoto(orderedIds[i], { order: i + 1 });
+    const id = orderedIds[i];
+    if (typeof id === 'string' && id.startsWith('friendship-')) {
+      overrides.patches[id] = { ...(overrides.patches[id] || {}), order: i + 1 };
+      touchedBundled = true;
+    } else {
+      await updatePhoto(id, { order: i + 1 });
+    }
   }
+  if (touchedBundled) saveBundledOverrides(overrides);
   return true;
 }
 

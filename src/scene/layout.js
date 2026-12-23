@@ -33,10 +33,26 @@ function dimensionsForCount(count) {
   return { width: 16, depth: 13, height: 7.2 };
 }
 
-function friendshipDimensionsForCount(count) {
-  if (count <= 4) return { width: 12.5, depth: 12.5, height: 6.8 };
-  if (count <= 6) return { width: 14.5, depth: 13.5, height: 7.0 };
-  return { width: 16.5, depth: 15.0, height: 7.2 };
+function friendshipDimensionsForCount(count, dir = { dx: 0, dz: 1 }) {
+  const perSide = Math.ceil((count || 0) / 2);
+  let longAxis;
+  let crossAxis;
+  let height;
+
+  if (count <= 4) {
+    longAxis = 12.5; crossAxis = 12.5; height = 6.8;
+  } else if (count <= 6) {
+    longAxis = 14.5; crossAxis = 13.5; height = 7.0;
+  } else {
+    // Give every photograph ~3.0m of breathing space along both unbroken side walls
+    longAxis = Math.min(42, perSide * 3.0 + 3.4);
+    crossAxis = 13.5;
+    height = 7.2;
+  }
+
+  return dir.dx !== 0
+    ? { width: longAxis, depth: crossAxis, height }
+    : { width: crossAxis, depth: longAxis, height };
 }
 
 // Winding zigzag pattern: turns east/west so the museum unfolds room-by-room
@@ -172,7 +188,6 @@ function buildLayoutFromRoomPlans(roomPlans) {
   for (let i = 0; i < roomPlans.length; i++) {
     const plan = roomPlans[i];
     const prevRoom = rooms[rooms.length - 1];
-    const dims = plan.dims || dimensionsForCount(plan.photoSlots);
 
     // Try the preferred zigzag direction first; fall back cleanly to south if blocked
     const preferred = DIRECTION_SEQUENCE[i % DIRECTION_SEQUENCE.length];
@@ -180,22 +195,30 @@ function buildLayoutFromRoomPlans(roomPlans) {
 
     let chosenDir = null;
     let chosenPlacement = null;
+    let chosenDims = null;
     for (const candidateDir of fallbackOrder) {
+      const dims = plan.type === 'friendship'
+        ? friendshipDimensionsForCount(plan.photoSlots, candidateDir)
+        : (plan.dims || dimensionsForCount(plan.photoSlots));
       const p = tryPlaceRoom(prevRoom, dims, candidateDir, rooms);
       if (p) {
         chosenDir = candidateDir;
         chosenPlacement = p;
+        chosenDims = dims;
         break;
       }
     }
 
     // Absolute safety fallback: push straight south past the furthest room edge
     if (!chosenPlacement) {
-      const maxZ = Math.max(...rooms.map((r) => r.position.z + r.depth / 2));
       chosenDir = DIRECTION_SEQUENCE[0];
+      chosenDims = plan.type === 'friendship'
+        ? friendshipDimensionsForCount(plan.photoSlots, chosenDir)
+        : (plan.dims || dimensionsForCount(plan.photoSlots));
+      const maxZ = Math.max(...rooms.map((r) => r.position.z + r.depth / 2));
       chosenPlacement = {
         x: prevRoom.position.x,
-        z: maxZ + dims.depth / 2,
+        z: maxZ + chosenDims.depth / 2,
         doorWorldX: prevRoom.position.x,
         doorWorldZ: null,
       };
@@ -203,9 +226,9 @@ function buildLayoutFromRoomPlans(roomPlans) {
 
     const room = {
       type: plan.type || 'gallery',
-      width: dims.width,
-      depth: dims.depth,
-      height: dims.height,
+      width: chosenDims.width,
+      depth: chosenDims.depth,
+      height: chosenDims.height,
       position: { x: chosenPlacement.x, z: chosenPlacement.z },
       doorways: [],
       photoSlots: plan.photoSlots,
@@ -282,7 +305,6 @@ export function computeLayoutFromPhotos(photos, { includeFriendshipRoom = true }
       type: 'friendship',
       photoSlots: friendPhotos.length,
       photos: friendPhotos,
-      dims: friendshipDimensionsForCount(friendPhotos.length),
       section: { id: 'friendship', title: 'Our Personal Memories' },
     });
   }
