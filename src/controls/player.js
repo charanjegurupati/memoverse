@@ -24,6 +24,9 @@ export class PlayerController {
     this.moveRight = false;
     this.sprint = false;
     this.isLocked = false;
+    this.touchActive = false;
+    this.virtualX = 0;
+    this.virtualZ = 0;
 
     this._onMouseMove = this._onMouseMove.bind(this);
     this._onKeyDown = this._onKeyDown.bind(this);
@@ -77,12 +80,21 @@ export class PlayerController {
     }
   }
 
-  _onMouseMove(e) {
+  setVirtualMove(x, z) {
+    this.virtualX = Math.max(-1, Math.min(1, x || 0));
+    this.virtualZ = Math.max(-1, Math.min(1, z || 0));
+  }
+
+  lookBy(deltaX, deltaY, sensitivity = MOUSE_SENSITIVITY) {
     this.euler.setFromQuaternion(this.camera.quaternion, 'YXZ');
-    this.euler.y -= e.movementX * MOUSE_SENSITIVITY;
-    this.euler.x -= e.movementY * MOUSE_SENSITIVITY;
+    this.euler.y -= deltaX * sensitivity;
+    this.euler.x -= deltaY * sensitivity;
     this.euler.x = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.euler.x));
     this.camera.quaternion.setFromEuler(this.euler);
+  }
+
+  _onMouseMove(e) {
+    this.lookBy(e.movementX, e.movementY, MOUSE_SENSITIVITY);
   }
 
   _onKeyDown(e) {
@@ -109,7 +121,7 @@ export class PlayerController {
    * Update player position with smooth damping & wall sliding.
    */
   update(delta, collisionCheck) {
-    if (!this.isLocked) return;
+    if (!this.isLocked && !this.touchActive) return;
 
     const dt = Math.min(delta, 0.05);
 
@@ -118,8 +130,15 @@ export class PlayerController {
     if (this.moveBackward) this.direction.z += 1;
     if (this.moveLeft) this.direction.x -= 1;
     if (this.moveRight) this.direction.x += 1;
+
+    // Merge virtual thumb joystick input (mobile/tablet)
+    if (Math.abs(this.virtualX) > 0.05 || Math.abs(this.virtualZ) > 0.05) {
+      this.direction.x += this.virtualX;
+      this.direction.z += this.virtualZ;
+    }
+
     const isMoving = this.direction.lengthSq() > 0;
-    if (isMoving) this.direction.normalize();
+    if (isMoving && this.direction.lengthSq() > 1) this.direction.normalize();
 
     // Transform input direction to camera yaw
     const yaw = this.euler.y;

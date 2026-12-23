@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>A Journey Through Your Life — Personal Birthday Museum</title>
   <meta name="description" content="A luxury 3D personal birthday memory museum" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>" />
@@ -35,6 +35,9 @@
       display: block;
       width: 100%;
       height: 100%;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
     }
 
     /* Grand Entrance Overlay */
@@ -285,16 +288,123 @@
 
     #hud-music-pill {
       position: fixed;
-      top: 18px;
-      right: 22px;
+      top: calc(18px + env(safe-area-inset-top));
+      right: calc(22px + env(safe-area-inset-right));
       padding: 7px 14px;
-      background: rgba(18, 14, 10, 0.65);
-      border: 1px solid rgba(201, 165, 78, 0.3);
+      background: rgba(18, 14, 10, 0.68);
+      border: 1px solid rgba(201, 165, 78, 0.35);
       border-radius: 3px;
       backdrop-filter: blur(8px);
       font-size: 11px;
       letter-spacing: 0.1em;
-      color: rgba(250, 245, 235, 0.85);
+      color: rgba(250, 245, 235, 0.9);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    /* Mobile / Tablet Touch Controls */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #touch-controls.visible {
+      display: block;
+    }
+
+    .tc-joy-base {
+      position: fixed;
+      left: calc(26px + env(safe-area-inset-left));
+      bottom: calc(34px + env(safe-area-inset-bottom));
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background: rgba(18, 14, 10, 0.42);
+      border: 1.5px solid rgba(201, 165, 78, 0.45);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: auto;
+      touch-action: none;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .tc-joy-base.active {
+      background: rgba(28, 21, 14, 0.62);
+      border-color: rgba(231, 207, 142, 0.85);
+    }
+
+    .tc-joy-ring {
+      position: absolute;
+      inset: 14px;
+      border-radius: 50%;
+      border: 1px dashed rgba(201, 165, 78, 0.25);
+      pointer-events: none;
+    }
+
+    .tc-joy-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 46px;
+      height: 46px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #eed695, #b88e36);
+      border: 1px solid rgba(255, 244, 214, 0.75);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+
+    .tc-pause-btn {
+      position: fixed;
+      top: calc(18px + env(safe-area-inset-top));
+      left: calc(18px + env(safe-area-inset-left));
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(18, 14, 10, 0.68);
+      border: 1px solid rgba(201, 165, 78, 0.42);
+      color: var(--ivory);
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .tc-hint {
+      position: fixed;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      right: calc(16px + env(safe-area-inset-right));
+      max-width: 190px;
+      text-align: right;
+      font-size: 11px;
+      line-height: 1.4;
+      color: rgba(250, 245, 235, 0.78);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+
+    @media (pointer: coarse) {
+      .hud-controls-pill,
+      .hud-reticle,
+      #inspect-hint,
+      .controls-hint-row {
+        display: none !important;
+      }
+      .lb-nav {
+        width: 40px;
+        height: 40px;
+        font-size: 26px;
+      }
+      .lb-prev { left: 10px; }
+      .lb-next { right: 10px; }
+      .lb-content { padding: 16px 14px 18px; }
+      .lb-frame img { max-height: 52vh; max-width: 84vw; }
     }
 
     .hud-reticle {

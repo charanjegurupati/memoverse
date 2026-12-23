@@ -4,6 +4,7 @@ import { initDB } from './storage/db.js';
 import { initOverlay, showOverlay, hideOverlay } from './ui/overlay.js';
 import { initAudio, isMusicPlaying, setMusicEnabled } from './ui/audio.js';
 import { openLightbox, isLightboxOpen } from './ui/lightbox.js';
+import { isTouchDevice, createTouchControls } from './ui/touchControls.js';
 import { buildMuseum } from './scene/museum.js';
 import { PlayerController } from './controls/player.js';
 import { createCollisionChecker } from './controls/collision.js';
@@ -29,8 +30,14 @@ const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
 scene.environment = envRT.texture;
 pmrem.dispose();
 
-// Camera
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 120);
+// Camera (slightly wider FOV on portrait phones so framed photos stay comfortable to view)
+const isTouch = isTouchDevice();
+const camera = new THREE.PerspectiveCamera(
+  window.innerWidth / window.innerHeight < 0.85 ? 74 : 65,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  120
+);
 
 // Spawn pose: north end of foyer looking SOUTH (+Z) toward the grand archway & title
 const SPAWN_POS = new THREE.Vector3(0, 1.65, -5.0);
@@ -40,11 +47,15 @@ const PREVIEW_POS = new THREE.Vector3(0, 2.35, -5.9);
 // Player controller
 const player = new PlayerController(camera, canvas);
 
-// Raycaster for photo inspection
+// Raycaster for photo inspection (desktop center reticle + mobile screen tap)
 const inspectRay = new THREE.Raycaster();
 inspectRay.far = 6.8;
+const tapRay = new THREE.Raycaster();
+tapRay.far = 8.5;
 const screenCenter = new THREE.Vector2(0, 0);
+const tapCoords = new THREE.Vector2();
 let aimedPhoto = null;
+let touchControls = null;
 
 // HUD refs
 const reticleEl = document.getElementById('hud-reticle');
@@ -67,9 +78,17 @@ const hudMusicEl = document.getElementById('hud-music-pill');
 
 function syncHudMusic() {
   if (!hudMusicEl) return;
-  hudMusicEl.textContent = isMusicPlaying() ? '♪ Music On · M' : '♪ Music Off · M';
+  if (isTouch) {
+    hudMusicEl.textContent = isMusicPlaying() ? '♪ On' : '♪ Off';
+  } else {
+    hudMusicEl.textContent = isMusicPlaying() ? '♪ Music On · M' : '♪ Music Off · M';
+  }
 }
 document.addEventListener('museum-audio-state', syncHudMusic);
+hudMusicEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMusicEnabled(!isMusicPlaying());
+});
 syncHudMusic();
 
 function showLoading() {
@@ -98,7 +117,7 @@ function findCurrentRoomIndex(pos) {
 }
 
 function updatePhotoAim() {
-  if (mode !== 'tour' || !museumHandle || museumHandle.photoMeshes.length === 0) {
+  if (isTouch || mode !== 'tour' || !museumHandle || museumHandle.photoMeshes.length === 0) {
     if (aimedPhoto) clearAimedPhoto();
     return;
   }
@@ -134,21 +153,45 @@ function escapeHtml(str) {
   }[c]));
 }
 
-function openAimedPhoto() {
-  if (!aimedPhoto || !museumHandle) return;
-  const viewIndex = aimedPhoto.userData?.viewIndex;
+function openPhotoByMesh(mesh) {
+  if (!mesh || !museumHandle) return;
+  const viewIndex = mesh.userData?.viewIndex;
   if (typeof viewIndex !== 'number' || !museumHandle.viewItems[viewIndex]) return;
 
   mode = 'inspecting';
   clearAimedPhoto();
+  player.touchActive = false;
+  touchControls?.hide();
   player.unlock();
 
   openLightbox(museumHandle.viewItems, viewIndex, {
     onClose: () => {
       mode = 'tour';
-      player.lock();
+      if (isTouch) {
+        player.touchActive = true;
+        touchControls?.show();
+      } else {
+        player.lock();
+      }
     },
   });
+}
+
+function openAimedPhoto() {
+  openPhotoByMesh(aimedPhoto);
+}
+
+function handleTapAt(clientX, clientY) {
+  if (mode !== 'tour' || !museumHandle || isLightboxOpen()) return;
+  const rect = canvas.getBoundingClientRect();
+  tapCoords.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  tapCoords.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  tapRay.setFromCamera(tapCoords, camera);
+  const currentRoom = findCurrentRoomIndex(camera.position);
+  const hits = tapRay.intersectObjects(museumHandle.photoMeshes, false);
+  if (hits.length > 0 && hits[0].object.userData?.roomIndex === currentRoom) {
+    openPhotoByMesh(hits[0].object);
+  }
 }
 
 async function rebuildMuseum() {
@@ -178,6 +221,16 @@ async function waitForFonts(timeoutMs = 1200) {
 async function init() {
   await Promise.all([initDB(), waitForFonts()]);
   initAudio();
+
+  if (isTouch) {
+    touchControls = createTouchControls({
+      canvas,
+      onMove: (x, z) => player.setVirtualMove(x, z),
+      onLook: (dx, dy) => player.lookBy(dx, dy, 0.0042),
+      onTap: (x, y) => handleTapAt(x, y),
+      onPause: () => pauseJourney(),
+    });
+  }
 
   initOverlay({
     onStart: beginJourney,
@@ -212,19 +265,31 @@ function beginJourney() {
   transitionStart = elapsed;
   mode = 'entering';
   hideOverlay({ smooth: true });
-  player.lock();
+  if (isTouch) {
+    player.touchActive = true;
+    touchControls?.show();
+  } else {
+    player.lock();
+  }
 }
 
 function resumeJourney() {
   mode = 'tour';
   hideOverlay({ smooth: false });
-  player.lock();
+  if (isTouch) {
+    player.touchActive = true;
+    touchControls?.show();
+  } else {
+    player.lock();
+  }
 }
 
 function pauseJourney() {
   if (mode !== 'tour' && mode !== 'entering') return;
   mode = 'paused';
   clearAimedPhoto();
+  player.touchActive = false;
+  touchControls?.hide();
   player.unlock();
   showOverlay('paused');
 }
@@ -232,21 +297,23 @@ function pauseJourney() {
 function returnToEntrance() {
   mode = 'entrance';
   clearAimedPhoto();
+  player.touchActive = false;
+  touchControls?.hide();
   player.unlock();
   player.setPose(PREVIEW_POS.x, PREVIEW_POS.y, PREVIEW_POS.z, SPAWN_YAW, -0.06);
   showOverlay('entrance');
 }
 
-// Pointer lock released (e.g. ESC key) -> pause gracefully unless inspecting a photo
+// Pointer lock released (e.g. ESC key) -> pause gracefully unless inspecting a photo or on touch
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && (mode === 'tour' || mode === 'entering') && !isLightboxOpen()) {
+  if (!isTouch && !document.pointerLockElement && (mode === 'tour' || mode === 'entering') && !isLightboxOpen()) {
     pauseJourney();
   }
 });
 
-// Clicking while walking opens the aimed photo (or re-locks pointer)
+// Clicking while walking opens the aimed photo (or re-locks pointer on desktop)
 canvas.addEventListener('mousedown', (e) => {
-  if (e.button !== 0) return;
+  if (isTouch || e.button !== 0) return;
   if (mode === 'tour' && document.pointerLockElement && aimedPhoto) {
     openAimedPhoto();
   } else if ((mode === 'tour' || mode === 'entering') && !document.pointerLockElement && !isLightboxOpen()) {
@@ -263,9 +330,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Resize
+// Resize (adjusts FOV slightly for portrait phone screens)
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const aspect = window.innerWidth / window.innerHeight;
+  camera.aspect = aspect;
+  camera.fov = aspect < 0.85 ? 74 : 65;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });

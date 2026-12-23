@@ -45,6 +45,18 @@ function ensureModal() {
   modalEl.querySelector('#lb-prev').addEventListener('click', () => stepLightbox(-1));
   modalEl.querySelector('#lb-next').addEventListener('click', () => stepLightbox(1));
 
+  // Smooth touch swipe left/right on mobile phones
+  let swipeStartX = null;
+  modalEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) swipeStartX = e.touches[0].clientX;
+  }, { passive: true });
+  modalEl.addEventListener('touchend', (e) => {
+    if (swipeStartX === null || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX;
+    swipeStartX = null;
+    if (Math.abs(dx) > 55) stepLightbox(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
   return modalEl;
 }
 
