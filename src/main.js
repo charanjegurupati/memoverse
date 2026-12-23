@@ -206,11 +206,11 @@ async function rebuildMuseum() {
   museumHandle = await buildMuseum();
   scene.add(museumHandle.museumGroup);
   collisionCheck = createCollisionChecker(museumHandle.collisionMeshes);
-  museumHandle.lazyLoader?.preloadNearest(SPAWN_POS, 12);
-  museumHandle.lazyLoader?.update(SPAWN_POS, 34);
+  museumHandle.lazyLoader?.preloadNearest(SPAWN_POS, 4);
+  museumHandle.lazyLoader?.update(SPAWN_POS, 26);
 }
 
-async function waitForFonts(timeoutMs = 1200) {
+async function waitForFonts(timeoutMs = 600) {
   if (!document.fonts?.ready) return;
   await Promise.race([
     document.fonts.ready.catch(() => {}),

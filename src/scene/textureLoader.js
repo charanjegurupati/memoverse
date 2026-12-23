@@ -1,29 +1,30 @@
 import * as THREE from 'three';
 
 /**
- * Shared lazy photo texture loader with:
- * - distance-based loading
+ * Prioritized lazy photo texture loader with:
+ * - nearest-first concurrency queue (max 4 simultaneous downloads so closest photos pop in first)
  * - ultra-lightweight soft-blur preview texture for photos viewed from OTHER rooms
+ * - deferred blur canvas generation so image decode never stutters animation frames
  * - smooth opacity crossfade as the visitor walks into the photo's room
  * - safe GPU disposal
  */
 
+const MAX_CONCURRENT = 4;
+
 function createBlurredTextureFromImage(image) {
-  const w = 64;
+  const w = 48;
   const aspect = (image.width && image.height) ? (image.width / image.height) : 1.33;
-  const h = Math.max(24, Math.round(w / Math.max(0.4, Math.min(2.6, aspect))));
+  const h = Math.max(18, Math.round(w / Math.max(0.4, Math.min(2.6, aspect))));
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // Slight bleed scale prevents dark edge vignette from canvas blur kernel
-  ctx.filter = 'blur(4px)';
-  ctx.drawImage(image, -6, -6, w + 12, h + 12);
+  ctx.filter = 'blur(3.5px)';
+  ctx.drawImage(image, -4, -4, w + 8, h + 8);
   ctx.filter = 'none';
 
-  // Soft misty veil so blurred distant photos feel dreamy & museum-like
   ctx.fillStyle = 'rgba(245, 238, 224, 0.14)';
   ctx.fillRect(0, 0, w, h);
 
@@ -39,8 +40,10 @@ export function createLazyPhotoLoader() {
   loader.setCrossOrigin('anonymous');
 
   const entries = [];
+  const queue = [];
   const loadedTextures = new Set();
   const worldPos = new THREE.Vector3();
+  let inFlight = 0;
   let disposed = false;
 
   function register(mesh, url, { blurMesh = null, roomIndex = 0 } = {}) {
@@ -49,24 +52,48 @@ export function createLazyPhotoLoader() {
       blurMesh,
       url,
       roomIndex,
-      state: 'idle',
+      state: 'idle', // 'idle' | 'queued' | 'loading' | 'loaded' | 'error'
       currentBlurOpacity: 1,
+      priority: Infinity,
     });
   }
 
-  function loadEntry(entry) {
-    if (disposed || entry.state !== 'idle' || !entry.url) return;
+  function pumpQueue() {
+    if (disposed) return;
+    while (inFlight < MAX_CONCURRENT && queue.length > 0) {
+      queue.sort((a, b) => a.priority - b.priority);
+      const entry = queue.shift();
+      if (entry.state !== 'queued') continue;
+      startLoad(entry);
+    }
+  }
+
+  function enqueue(entry, priority) {
+    if (disposed || !entry.url) return;
+    if (entry.state === 'queued') {
+      entry.priority = Math.min(entry.priority, priority);
+      return;
+    }
+    if (entry.state !== 'idle') return;
+    entry.state = 'queued';
+    entry.priority = priority;
+    queue.push(entry);
+  }
+
+  function startLoad(entry) {
     entry.state = 'loading';
+    inFlight++;
 
     loader.load(
       entry.url,
       (texture) => {
+        inFlight = Math.max(0, inFlight - 1);
         if (disposed) {
           texture.dispose();
           return;
         }
         texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 4;
+        texture.anisotropy = 2; // faster upload on mobile GPUs while still crisp
         texture.generateMipmaps = true;
         loadedTextures.add(texture);
 
@@ -77,42 +104,51 @@ export function createLazyPhotoLoader() {
           mat.needsUpdate = true;
         }
 
+        // Defer tiny blur canvas draw off the immediate frame callback to avoid hitching
         if (entry.blurMesh && texture.image) {
-          try {
-            const blurTex = createBlurredTextureFromImage(texture.image);
-            loadedTextures.add(blurTex);
-            entry.blurMesh.material.map = blurTex;
-            entry.blurMesh.material.color.setHex(0xffffff);
-            entry.blurMesh.material.needsUpdate = true;
-            entry.blurMesh.visible = true;
-          } catch {
-            // If cross-origin canvas taint ever occurs, fail gracefully without crashing
-            entry.blurMesh.visible = false;
-          }
+          const img = texture.image;
+          setTimeout(() => {
+            if (disposed) return;
+            try {
+              const blurTex = createBlurredTextureFromImage(img);
+              loadedTextures.add(blurTex);
+              entry.blurMesh.material.map = blurTex;
+              entry.blurMesh.material.color.setHex(0xffffff);
+              entry.blurMesh.material.needsUpdate = true;
+              entry.blurMesh.visible = entry.currentBlurOpacity > 0.015;
+            } catch {
+              entry.blurMesh.visible = false;
+            }
+          }, 0);
         }
 
         entry.state = 'loaded';
+        pumpQueue();
       },
       undefined,
       () => {
+        inFlight = Math.max(0, inFlight - 1);
         entry.state = 'error';
+        pumpQueue();
       }
     );
   }
 
   /**
-   * Load nearby photos within `radius` meters of `cameraPos`.
+   * Queue nearby photos within `radius` meters of `cameraPos`, prioritizing closest first.
    */
-  function update(cameraPos, radius = 32) {
+  function update(cameraPos, radius = 34) {
     if (disposed) return;
     const rSq = radius * radius;
     for (const entry of entries) {
-      if (entry.state !== 'idle') continue;
+      if (entry.state !== 'idle' && entry.state !== 'queued') continue;
       entry.mesh.getWorldPosition(worldPos);
-      if (worldPos.distanceToSquared(cameraPos) <= rSq) {
-        loadEntry(entry);
+      const dSq = worldPos.distanceToSquared(cameraPos);
+      if (dSq <= rSq) {
+        enqueue(entry, dSq);
       }
     }
+    pumpQueue();
   }
 
   /**
@@ -130,17 +166,17 @@ export function createLazyPhotoLoader() {
         entry.currentBlurOpacity = target;
       }
       entry.blurMesh.material.opacity = entry.currentBlurOpacity;
-      entry.blurMesh.visible = entry.currentBlurOpacity > 0.015;
+      entry.blurMesh.visible = Boolean(entry.blurMesh.material.map) && entry.currentBlurOpacity > 0.015;
     }
   }
 
   /**
-   * Force-load the closest N photos immediately (great for seeing blurred teasers in the next room).
+   * Prioritized preload of the closest N photos right on museum entry.
    */
-  function preloadNearest(cameraPos, count = 8) {
+  function preloadNearest(cameraPos, count = 6) {
     if (disposed) return;
     const ranked = entries
-      .filter((e) => e.state === 'idle')
+      .filter((e) => e.state === 'idle' || e.state === 'queued')
       .map((e) => {
         e.mesh.getWorldPosition(worldPos);
         return { entry: e, dSq: worldPos.distanceToSquared(cameraPos) };
@@ -148,11 +184,13 @@ export function createLazyPhotoLoader() {
       .sort((a, b) => a.dSq - b.dSq)
       .slice(0, count);
 
-    for (const { entry } of ranked) loadEntry(entry);
+    for (const { entry, dSq } of ranked) enqueue(entry, dSq);
+    pumpQueue();
   }
 
   function dispose() {
     disposed = true;
+    queue.length = 0;
     for (const tex of loadedTextures) {
       tex.dispose();
     }
