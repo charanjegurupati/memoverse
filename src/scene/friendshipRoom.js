@@ -423,9 +423,15 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
     const wallDoorways = doorways.filter((d) => d.wall === wallDef.name);
     const segments = splitSimple(wallDef.length, wallDoorways);
 
+    const isSharedEntry = wallDef.name === entryWall;
+    const localThickness = isSharedEntry ? 0.1 : WALL_THICKNESS;
+    const inwardShift = isSharedEntry
+      ? new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...wallDef.rot)).multiplyScalar(0.11)
+      : new THREE.Vector3(0, 0, 0);
+
     for (const seg of segments) {
       if (seg.isDoorway) continue;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(seg.width, height, WALL_THICKNESS), fMats.wallMat);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(seg.width, height, localThickness), fMats.wallMat);
       mesh.receiveShadow = true;
       const offset = seg.center - wallDef.length / 2;
       if (wallDef.axis === 'x') {
@@ -433,13 +439,14 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
       } else {
         mesh.position.set(wallDef.pos[0], wallDef.pos[1], wallDef.pos[2] + offset);
       }
+      mesh.position.add(inwardShift);
       mesh.rotation.set(...wallDef.rot);
       group.add(mesh);
       colliders.push(mesh);
 
       // Rich walnut wainscot lower panel + gold trim line
       const wainscot = new THREE.Mesh(
-        new THREE.BoxGeometry(seg.width, 1.08, WALL_THICKNESS + 0.03),
+        new THREE.BoxGeometry(seg.width, 1.08, localThickness + 0.03),
         fMats.wainscotMat
       );
       wainscot.position.copy(mesh.position);
@@ -448,7 +455,7 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
       group.add(wainscot);
 
       const goldLine = new THREE.Mesh(
-        new THREE.BoxGeometry(seg.width, 0.036, WALL_THICKNESS + 0.06),
+        new THREE.BoxGeometry(seg.width, 0.036, localThickness + 0.06),
         fMats.goldMat
       );
       goldLine.position.copy(mesh.position);
@@ -457,7 +464,7 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
       group.add(goldLine);
 
       const crownGold = new THREE.Mesh(
-        new THREE.BoxGeometry(seg.width, 0.045, WALL_THICKNESS + 0.09),
+        new THREE.BoxGeometry(seg.width, 0.045, localThickness + 0.09),
         fMats.goldMat
       );
       crownGold.position.copy(mesh.position);
@@ -474,11 +481,11 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
     for (const dw of wallDoorways) {
       const topH = height - dw.height;
       const offset = dw.position - wallDef.length / 2;
-      const cx = wallDef.axis === 'x' ? wallDef.pos[0] + offset : wallDef.pos[0];
-      const cz = wallDef.axis === 'x' ? wallDef.pos[2] : wallDef.pos[2] + offset;
+      const cx = (wallDef.axis === 'x' ? wallDef.pos[0] + offset : wallDef.pos[0]) + inwardShift.x;
+      const cz = (wallDef.axis === 'x' ? wallDef.pos[2] : wallDef.pos[2] + offset) + inwardShift.z;
 
       if (topH > 0) {
-        const header = new THREE.Mesh(new THREE.BoxGeometry(dw.width, topH, WALL_THICKNESS), fMats.wallMat);
+        const header = new THREE.Mesh(new THREE.BoxGeometry(dw.width, topH, localThickness), fMats.wallMat);
         header.position.set(cx, dw.height + topH / 2, cz);
         header.rotation.set(...wallDef.rot);
         group.add(header);
@@ -488,11 +495,11 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
       casing.position.set(cx, 0, cz);
       casing.rotation.set(...wallDef.rot);
       for (const side of [-1, 1]) {
-        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, dw.height + 0.2, WALL_THICKNESS + 0.12), fMats.goldMat);
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, dw.height + 0.2, localThickness + 0.08), fMats.goldMat);
         jamb.position.set(side * (dw.width / 2 + 0.07), (dw.height + 0.2) / 2, 0);
         casing.add(jamb);
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(dw.width + 0.44, 0.22, WALL_THICKNESS + 0.14), fMats.goldMat);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(dw.width + 0.44, 0.22, localThickness + 0.1), fMats.goldMat);
       lintel.position.set(0, dw.height + 0.11, 0);
       casing.add(lintel);
       group.add(casing);
@@ -523,7 +530,7 @@ export function createFriendshipRoom(roomDesc, friendshipPhotos, settings, share
     }
   );
   const entryPlaque = createFramedPlaque({ goldMat: fMats.goldMat }, entryTitle, 4.8, 0.9, 0xffffff, 0.55);
-  placeOnWall(entryPlaque, entryWall, width, depth, Math.min(height - 1.3, 5.05), 0.18, roomDesc.entryDoorOffset || 0);
+  placeOnWall(entryPlaque, entryWall, width, depth, Math.min(height - 1.3, 5.05), 0.25, roomDesc.entryDoorOffset || 0);
   group.add(entryPlaque);
 
   // Place Friendship Photos along the side walls (leaving farWall exclusively for the Finale!)
