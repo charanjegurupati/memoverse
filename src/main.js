@@ -10,10 +10,11 @@ import { PlayerController } from './controls/player.js';
 import { createCollisionChecker } from './controls/collision.js';
 
 // Renderer with soft shadows and ACES filmic tone mapping
+const isTouch = isTouchDevice();
 const canvas = document.getElementById('canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
@@ -31,7 +32,6 @@ scene.environment = envRT.texture;
 pmrem.dispose();
 
 // Camera (slightly wider FOV on portrait phones so framed photos stay comfortable to view)
-const isTouch = isTouchDevice();
 const camera = new THREE.PerspectiveCamera(
   window.innerWidth / window.innerHeight < 0.85 ? 74 : 65,
   window.innerWidth / window.innerHeight,
@@ -226,7 +226,7 @@ async function init() {
     touchControls = createTouchControls({
       canvas,
       onMove: (x, z) => player.setVirtualMove(x, z),
-      onLook: (dx, dy) => player.lookBy(dx, dy, 0.0052),
+      onLook: (dx, dy) => player.lookBy(dx, dy, 0.0085, true),
       onTap: (x, y) => handleTapAt(x, y),
       onPause: () => pauseJourney(),
     });

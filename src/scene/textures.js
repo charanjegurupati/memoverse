@@ -430,15 +430,15 @@ export function createMaterialLibrary() {
     envMapIntensity: 1.0,
   }));
 
-  const crystalMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xfff8ea,
-    roughness: 0.06,
-    metalness: 0.05,
-    transmission: 0.65,
+  // Glossy specular crystal material WITHOUT transmission (transmission forces
+  // Three.js to render the entire scene twice every frame, tanking mobile FPS).
+  const crystalMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0xfff9ee,
+    roughness: 0.05,
+    metalness: 0.42,
     transparent: true,
-    opacity: 0.86,
-    ior: 1.5,
-    envMapIntensity: 1.8,
+    opacity: 0.78,
+    envMapIntensity: 2.3,
   }));
 
   const bulbMat = trackMat(new THREE.MeshStandardMaterial({

@@ -28,7 +28,7 @@ export function createTouchControls({ canvas, onMove, onLook, onTap, onPause }) 
   const joyKnob = root.querySelector('#tc-joy-knob');
   const pauseBtn = root.querySelector('#tc-pause-btn');
 
-  const JOY_MAX_RADIUS = 44;
+  const JOY_MAX_RADIUS = 46;
   let joyTouchId = null;
   let joyCenterX = 0;
   let joyCenterY = 0;
@@ -45,7 +45,7 @@ export function createTouchControls({ canvas, onMove, onLook, onTap, onPause }) 
 
   const resetJoy = () => {
     joyTouchId = null;
-    joyKnob.style.transform = 'translate(-50%, -50%)';
+    joyKnob.style.transform = 'translate3d(-50%, -50%, 0)';
     joyBase.classList.remove('active');
     onMove(0, 0);
   };
@@ -68,11 +68,17 @@ export function createTouchControls({ canvas, onMove, onLook, onTap, onPause }) 
     const dx = t.clientX - joyCenterX;
     const dy = t.clientY - joyCenterY;
     const dist = Math.hypot(dx, dy);
+    if (dist < 2) {
+      joyKnob.style.transform = 'translate3d(-50%, -50%, 0)';
+      onMove(0, 0);
+      return;
+    }
     const clamped = Math.min(dist, JOY_MAX_RADIUS);
-    const angle = Math.atan2(dy, dx);
-    const kx = Math.cos(angle) * clamped;
-    const ky = Math.sin(angle) * clamped;
-    joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+    const inv = clamped / dist;
+    const kx = dx * inv;
+    const ky = dy * inv;
+    // GPU-accelerated transform for zero layout stutter
+    joyKnob.style.transform = `translate3d(calc(-50% + ${kx}px), calc(-50% + ${ky}px), 0)`;
     onMove(kx / JOY_MAX_RADIUS, ky / JOY_MAX_RADIUS);
   };
 
