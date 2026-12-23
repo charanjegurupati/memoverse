@@ -226,7 +226,7 @@ async function init() {
     touchControls = createTouchControls({
       canvas,
       onMove: (x, z) => player.setVirtualMove(x, z),
-      onLook: (dx, dy) => player.lookBy(dx, dy, 0.0042),
+      onLook: (dx, dy) => player.lookBy(dx, dy, 0.0052),
       onTap: (x, y) => handleTapAt(x, y),
       onPause: () => pauseJourney(),
     });

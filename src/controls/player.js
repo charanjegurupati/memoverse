@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const MOVE_SPEED = 3.2;
 const SPRINT_MULT = 1.45;
+const TOUCH_MOVE_SPEED = 6.2; // comfortable brisk pace on phones (no Shift key)
 const MOUSE_SENSITIVITY = 0.002;
 const PLAYER_HEIGHT = 1.65;
 const PITCH_LIMIT = Math.PI * 0.46; // ~83 degrees
@@ -131,8 +132,8 @@ export class PlayerController {
     if (this.moveLeft) this.direction.x -= 1;
     if (this.moveRight) this.direction.x += 1;
 
-    // Merge virtual thumb joystick input (mobile/tablet)
-    if (Math.abs(this.virtualX) > 0.05 || Math.abs(this.virtualZ) > 0.05) {
+    const usingTouchJoy = Math.abs(this.virtualX) > 0.05 || Math.abs(this.virtualZ) > 0.05;
+    if (usingTouchJoy) {
       this.direction.x += this.virtualX;
       this.direction.z += this.virtualZ;
     }
@@ -144,7 +145,9 @@ export class PlayerController {
     const yaw = this.euler.y;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
-    const speed = MOVE_SPEED * (this.sprint ? SPRINT_MULT : 1);
+    const speed = (usingTouchJoy && !this.isLocked)
+      ? TOUCH_MOVE_SPEED
+      : MOVE_SPEED * (this.sprint ? SPRINT_MULT : 1);
     const targetVx = (this.direction.x * cos + this.direction.z * sin) * speed;
     const targetVz = (-this.direction.x * sin + this.direction.z * cos) * speed;
 
