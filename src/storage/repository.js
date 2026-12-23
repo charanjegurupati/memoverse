@@ -200,15 +200,23 @@ export async function listPhotos() {
   const bundled = applyBundledOverrides(rawBundled);
 
   if (mode === 'cloud') {
-    const res = await fetchJsonWithTimeout('/api/photos', {}, 5000);
-    if (!res.ok) throw new Error('Failed to load gallery photographs.');
-    const data = await res.json();
-    const cloudPhotos = Array.isArray(data.photos) ? data.photos : [];
-    const cloudIds = new Set(cloudPhotos.map((p) => String(p.id)));
-    return [...bundled.filter((p) => !cloudIds.has(String(p.id))), ...cloudPhotos];
+    try {
+      const res = await fetchJsonWithTimeout('/api/photos', {}, 5000);
+      if (res.ok) {
+        const data = await res.json();
+        const cloudPhotos = Array.isArray(data.photos) ? data.photos : [];
+        const cloudIds = new Set(cloudPhotos.map((p) => String(p.id)));
+        return [...bundled.filter((p) => !cloudIds.has(String(p.id))), ...cloudPhotos];
+      }
+    } catch {
+      // Fall back cleanly to bundled + local photos if cloud API is unavailable
+    }
+    const localFallback = await getAllPhotos().catch(() => []);
+    return [...bundled, ...localFallback];
   }
 
-  const localPhotos = await getAllPhotos();
+  // Local mode or cloud fallback
+  const localPhotos = await getAllPhotos().catch(() => []);
   return [...bundled, ...localPhotos];
 }
 
