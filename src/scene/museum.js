@@ -90,9 +90,7 @@ export async function buildMuseum() {
   // Warm luxury ambient + hemisphere + soft directional skylight
   createAmbientLighting(museumGroup);
 
-  const totalLifePhotos = photos.filter(
-    (p) => p.collection !== 'friendship' && p.section !== 'friendship'
-  ).length;
+  const totalExhibitionPhotos = photos.length;
 
   for (let roomIndex = 0; roomIndex < layout.rooms.length; roomIndex++) {
     const roomDesc = layout.rooms[roomIndex];
@@ -106,7 +104,7 @@ export async function buildMuseum() {
     });
 
     if (roomDesc.type === 'foyer') {
-      const { group: foyerGroup, colliders } = createFoyer(totalLifePhotos, roomDesc, mats);
+      const { group: foyerGroup, colliders } = createFoyer(totalExhibitionPhotos, roomDesc, mats);
       if (roomDesc.friendshipDoorWall) {
         const sign = createFriendshipEntranceSign(mats, settings);
         positionWallBanner(
