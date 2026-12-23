@@ -1,28 +1,32 @@
 import * as THREE from 'three';
 
-const COLLISION_RADIUS = 0.4;
+const COLLISION_RADIUS = 0.45;
+const RAY_HEIGHT = 1.2;
 
 /**
- * Create a collision checker against a set of wall meshes.
- * Uses raycasting in 8 directions to detect nearby walls.
- * @param {THREE.Mesh[]} wallMeshes - array of wall meshes to collide with
+ * Create a collision checker against walls, pillars, and benches.
+ * Casts 12 horizontal rays at torso height for smooth corner sliding.
+ * @param {THREE.Object3D[]} colliders - wall, pillar, and bench collider meshes
  * @returns {function} collisionCheck(position: Vector3) => boolean
  */
-export function createCollisionChecker(wallMeshes) {
+export function createCollisionChecker(colliders) {
   const raycaster = new THREE.Raycaster();
   raycaster.far = COLLISION_RADIUS;
 
-  // 8 horizontal directions
   const directions = [];
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
+  const rayCount = 12;
+  for (let i = 0; i < rayCount; i++) {
+    const angle = (i / rayCount) * Math.PI * 2;
     directions.push(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)));
   }
 
+  const origin = new THREE.Vector3();
+
   return function collisionCheck(position) {
+    origin.set(position.x, RAY_HEIGHT, position.z);
     for (const dir of directions) {
-      raycaster.set(position, dir);
-      const hits = raycaster.intersectObjects(wallMeshes, true);
+      raycaster.set(origin, dir);
+      const hits = raycaster.intersectObjects(colliders, false);
       if (hits.length > 0) return true;
     }
     return false;

@@ -1,133 +1,209 @@
-import * as THREE from 'three';
 import { createRoom } from './room.js';
-import { createFoyerLight } from './lighting.js';
 import { FOYER_WIDTH, FOYER_DEPTH, FOYER_HEIGHT } from './layout.js';
+import { createPlaqueTexture, createFramedPlaque } from './signage.js';
+import {
+  createChandelier,
+  createPillar,
+  createLuxuryBench,
+  createWallSconce,
+  createGoldenDustMotes,
+} from './decor.js';
 
 /**
- * Render text to a canvas and return it as a Three.js texture.
+ * Build the grand entrance foyer / corridor.
+ * Visitor spawns at north end (0, 1.65, -5.0) looking SOUTH (+Z) toward the gallery archway.
  */
-function createTextTexture(text, opts = {}) {
-  const {
-    fontSize = 64,
-    fontFamily = 'Georgia, serif',
-    color = '#f0e6d6',
-    width = 1024,
-    height = 256,
-    textAlign = 'center',
-  } = opts;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = 'transparent';
-  ctx.clearRect(0, 0, width, height);
-  ctx.font = `${fontSize}px ${fontFamily}`;
-  ctx.fillStyle = color;
-  ctx.textAlign = textAlign;
-  ctx.textBaseline = 'middle';
-
-  // Word-wrap for long text
-  const lines = wrapText(ctx, text, width - 40);
-  const lineHeight = fontSize * 1.3;
-  const startY = height / 2 - ((lines.length - 1) * lineHeight) / 2;
-
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i], width / 2, startY + i * lineHeight);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function wrapText(ctx, text, maxWidth) {
-  const words = text.split(' ');
-  const lines = [];
-  let current = '';
-  for (const word of words) {
-    const test = current ? current + ' ' + word : word;
-    if (ctx.measureText(test).width > maxWidth && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = test;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-/**
- * Build the foyer scene.
- * @param {number} photoCount
- * @param {object} foyerDescriptor - from computeLayout
- * @returns {THREE.Group}
- */
-export function createFoyer(photoCount, foyerDescriptor) {
-  const { group, wallSegments } = createRoom({
+export function createFoyer(photoCount, foyerDescriptor, mats) {
+  const { group, colliders } = createRoom({
     width: FOYER_WIDTH,
     depth: FOYER_DEPTH,
     height: FOYER_HEIGHT,
     doorways: foyerDescriptor.doorways,
+    mats,
+    addRunner: true,
   });
 
-  // Welcome title on the north wall (back wall)
-  const titleTexture = createTextTexture('Welcome to the Personal Museum', {
-    fontSize: 72,
-    width: 2048,
-    height: 256,
-  });
-  const titleMat = new THREE.MeshStandardMaterial({
-    map: titleTexture,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const titleMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.5), titleMat);
-  titleMesh.position.set(0, FOYER_HEIGHT * 0.65, -FOYER_DEPTH / 2 + 0.25);
-  titleMesh.renderOrder = 1;
-  group.add(titleMesh);
+  // Grand Welcome Title mounted above the south archway (directly ahead on entry!)
+  const titleTex = createPlaqueTexture(
+    [
+      {
+        text: 'A JOURNEY THROUGH YOUR LIFE',
+        font: '600 84px "Cormorant Garamond", Georgia, serif',
+        color: '#f8e09e',
+        y: 185,
+      },
+      {
+        text: 'Every picture holds a memory. Every memory tells a story.',
+        font: 'italic 500 48px "Cormorant Garamond", Georgia, serif',
+        color: '#efe2c9',
+        y: 315,
+      },
+    ],
+    {
+      width: 2048,
+      height: 440,
+      bg: '#231911',
+      borderColor: '#d9b35b',
+    }
+  );
+  const southPlaque = createFramedPlaque(mats, titleTex, 8.6, 1.85, 0xffffff, 0.45);
+  southPlaque.position.set(0, 6.25, FOYER_DEPTH / 2 - 0.16);
+  southPlaque.rotation.y = Math.PI;
+  group.add(southPlaque);
 
-  // Exhibit info on a side wall
-  const infoText = photoCount > 0
-    ? `This exhibit contains ${photoCount} photograph${photoCount !== 1 ? 's' : ''}`
-    : 'Upload photos to open the gallery';
-  const infoTexture = createTextTexture(infoText, {
-    fontSize: 40,
-    width: 1024,
-    height: 128,
-    color: '#a09080',
-  });
-  const infoMat = new THREE.MeshStandardMaterial({
-    map: infoTexture,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const infoMesh = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.8), infoMat);
-  infoMesh.position.set(-FOYER_WIDTH / 2 + 0.25, 1.6, 0);
-  infoMesh.rotation.y = Math.PI / 2;
-  infoMesh.renderOrder = 1;
-  group.add(infoMesh);
+  // Decorative title on north wall
+  const welcomeBackTex = createPlaqueTexture(
+    [
+      {
+        text: 'WELCOME',
+        font: '600 72px "Cormorant Garamond", Georgia, serif',
+        color: '#f8e09e',
+        y: 135,
+      },
+      {
+        text: 'A Private Birthday Exhibition',
+        font: 'italic 500 48px "Cormorant Garamond", Georgia, serif',
+        color: '#efe2c9',
+        y: 235,
+      },
+    ],
+    {
+      width: 1400,
+      height: 360,
+      bg: '#231911',
+      borderColor: '#d9b35b',
+    }
+  );
+  const northPlaque = createFramedPlaque(mats, welcomeBackTex, 5.4, 1.38, 0xffffff, 0.45);
+  northPlaque.position.set(0, 4.1, -FOYER_DEPTH / 2 + 0.16);
+  group.add(northPlaque);
 
-  // Central bench
-  const benchMat = new THREE.MeshStandardMaterial({ color: 0x2a2018 });
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.5, 0.8), benchMat);
-  bench.position.set(0, 0.25, 0);
-  bench.castShadow = true;
-  bench.receiveShadow = true;
-  group.add(bench);
+  // Exhibit summary plaque on east wall (left when facing south)
+  const exhibitLine = photoCount > 0
+    ? `${photoCount} treasured memor${photoCount === 1 ? 'y' : 'ies'} await ahead`
+    : 'Gallery ready for your photographs';
+  const infoTex = createPlaqueTexture(
+    [
+      {
+        text: 'THE COLLECTION',
+        font: '600 44px "Inter", Arial, sans-serif',
+        color: '#e8c46e',
+        y: 112,
+        letterSpacing: '4px',
+      },
+      {
+        text: exhibitLine,
+        font: 'italic 500 54px "Cormorant Garamond", Georgia, serif',
+        color: '#fff4da',
+        y: 215,
+      },
+      {
+        text: 'Walk forward through the grand archway',
+        font: '400 36px Georgia, serif',
+        color: '#dfd0b5',
+        y: 300,
+      },
+    ],
+    {
+      width: 1280,
+      height: 390,
+      bg: '#231911',
+      borderColor: '#d9b35b',
+    }
+  );
+  const eastPlaque = createFramedPlaque(mats, infoTex, 4.4, 1.34, 0xffffff, 0.45);
+  eastPlaque.position.set(FOYER_WIDTH / 2 - 0.16, 2.35, 0);
+  eastPlaque.rotation.y = -Math.PI / 2;
+  group.add(eastPlaque);
 
-  // Foyer chandelier light
-  createFoyerLight(group, FOYER_HEIGHT);
+  // Guidance plaque on west wall (right when facing south)
+  const guideTex = createPlaqueTexture(
+    [
+      {
+        text: 'GALLERY GUIDE',
+        font: '600 44px "Inter", Arial, sans-serif',
+        color: '#e8c46e',
+        y: 112,
+        letterSpacing: '4px',
+      },
+      {
+        text: 'W A S D  to walk  •  Mouse to look',
+        font: '500 44px Georgia, serif',
+        color: '#fff4da',
+        y: 215,
+      },
+      {
+        text: 'Click or press E on any photo to inspect',
+        font: '400 36px Georgia, serif',
+        color: '#dfd0b5',
+        y: 298,
+      },
+    ],
+    {
+      width: 1280,
+      height: 390,
+      bg: '#231911',
+      borderColor: '#d9b35b',
+    }
+  );
+  const westPlaque = createFramedPlaque(mats, guideTex, 4.4, 1.34, 0xffffff, 0.45);
+  westPlaque.position.set(-FOYER_WIDTH / 2 + 0.16, 2.35, 0);
+  westPlaque.rotation.y = Math.PI / 2;
+  group.add(westPlaque);
+
+  // Classical colonnade: 4 fluted marble pillars flanking the central aisle
+  const pillarPositions = [
+    [-3.6, -3.2],
+    [3.6, -3.2],
+    [-3.6, 3.0],
+    [3.6, 3.0],
+  ];
+  for (const [px, pz] of pillarPositions) {
+    const { group: pillar, collider } = createPillar(mats, FOYER_HEIGHT, 0.34);
+    pillar.position.set(px, 0, pz);
+    group.add(pillar);
+    colliders.push(collider);
+  }
+
+  // Symmetrical luxury velvet benches on left & right
+  for (const side of [-1, 1]) {
+    const { group: bench, collider } = createLuxuryBench(mats, { length: 2.6, width: 0.72 });
+    bench.position.set(side * 6.0, 0, 0);
+    bench.rotation.y = Math.PI / 2;
+    group.add(bench);
+    colliders.push(collider);
+  }
+
+  // Wall sconces flanking the south archway and north plaque
+  for (const side of [-1, 1]) {
+    const sconce = createWallSconce(mats);
+    sconce.position.set(side * 2.55, 2.8, FOYER_DEPTH / 2 - 0.14);
+    sconce.rotation.y = Math.PI;
+    group.add(sconce);
+
+    const northSconce = createWallSconce(mats);
+    northSconce.position.set(side * 3.8, 2.8, -FOYER_DEPTH / 2 + 0.14);
+    group.add(northSconce);
+  }
+
+  // Grand tiered crystal & gold chandelier centered overhead
+  const chandelier = createChandelier(mats, {
+    scale: 1.55,
+    tiers: 2,
+    addLight: true,
+    lightIntensity: 28,
+  });
+  chandelier.position.set(0, FOYER_HEIGHT, 0);
+  group.add(chandelier);
+
+  // Floating golden dust motes
+  const dust = createGoldenDustMotes(
+    { width: FOYER_WIDTH - 3, depth: FOYER_DEPTH - 2, height: FOYER_HEIGHT },
+    95
+  );
+  group.add(dust);
 
   group.position.set(foyerDescriptor.position.x, 0, foyerDescriptor.position.z);
 
-  return group;
+  return { group, colliders };
 }

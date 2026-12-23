@@ -1,6 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import 'fake-indexeddb/auto';
-import { initDB, savePhoto, getAllPhotos, getPhotoCount, clearAllPhotos, _resetDB } from './db.js';
+import {
+  initDB,
+  savePhoto,
+  getAllPhotos,
+  getPhotoById,
+  updatePhoto,
+  deletePhoto,
+  getPhotoCount,
+  clearAllPhotos,
+  _resetDB,
+} from './db.js';
 
 describe('photo storage', () => {
   beforeEach(async () => {
@@ -57,6 +67,35 @@ describe('photo storage', () => {
     await savePhoto({ blob, name: 'b.png', width: 200, height: 200 });
 
     await clearAllPhotos();
+    expect(await getPhotoCount()).toBe(0);
+  });
+
+  it('should update photo metadata and delete individual photos', async () => {
+    const blob = new Blob(['fake'], { type: 'image/png' });
+    const saved = await savePhoto({
+      blob,
+      name: 'old.png',
+      width: 400,
+      height: 300,
+      section: 'childhood',
+    });
+
+    await updatePhoto(saved.id, {
+      caption: 'First bicycle',
+      year: '2007',
+      age: '8',
+      section: 'school',
+      description: 'Best afternoon ever',
+    });
+
+    const updated = await getPhotoById(saved.id);
+    expect(updated.caption).toBe('First bicycle');
+    expect(updated.year).toBe('2007');
+    expect(updated.age).toBe('8');
+    expect(updated.section).toBe('school');
+    expect(updated.description).toBe('Best afternoon ever');
+
+    await deletePhoto(saved.id);
     expect(await getPhotoCount()).toBe(0);
   });
 });

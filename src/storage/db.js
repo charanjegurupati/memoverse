@@ -18,13 +18,32 @@ export async function initDB() {
   return dbInstance;
 }
 
-export async function savePhoto({ blob, name, width, height }) {
+export async function savePhoto({
+  blob,
+  name,
+  width,
+  height,
+  caption = '',
+  year = '',
+  age = '',
+  description = '',
+  section = 'general',
+  collection = 'life',
+  order = null,
+}) {
   const db = await initDB();
   const record = {
     blob,
     name,
     width,
     height,
+    caption,
+    year,
+    age,
+    description,
+    section,
+    collection,
+    order,
     addedAt: Date.now(),
   };
   const id = await db.add(STORE_NAME, record);
@@ -34,6 +53,25 @@ export async function savePhoto({ blob, name, width, height }) {
 export async function getAllPhotos() {
   const db = await initDB();
   return db.getAll(STORE_NAME);
+}
+
+export async function getPhotoById(id) {
+  const db = await initDB();
+  return db.get(STORE_NAME, id);
+}
+
+export async function updatePhoto(id, patch) {
+  const db = await initDB();
+  const existing = await db.get(STORE_NAME, id);
+  if (!existing) throw new Error(`Photo ${id} not found`);
+  const updated = { ...existing, ...patch, id };
+  await db.put(STORE_NAME, updated);
+  return updated;
+}
+
+export async function deletePhoto(id) {
+  const db = await initDB();
+  await db.delete(STORE_NAME, id);
 }
 
 export async function getPhotoCount() {

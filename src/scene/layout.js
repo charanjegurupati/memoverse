@@ -1,3 +1,5 @@
+import { groupLifePhotosBySection, getFriendshipPhotos } from '../data/sections.js';
+
 const GALLERY_WIDTH = 14;
 const GALLERY_DEPTH = 11;
 const GALLERY_HEIGHT = 7;
@@ -7,6 +9,7 @@ const FOYER_HEIGHT = 9;
 const FRAMES_PER_ROOM = 8;
 const DOORWAY_WIDTH = 2.8;
 const DOORWAY_HEIGHT = 3.8;
+const MIN_DOORWAY_WALL_CLEAR = DOORWAY_WIDTH + 1.2; // keeps generous casing clearance on both rooms
 
 /**
  * Return the opposite wall name.
@@ -21,28 +24,137 @@ function oppositeWall(wall) {
 }
 
 /**
- * Compute the museum layout given a number of photos.
- * Returns an object with an array of room descriptors, each having
- * position, dimensions, doorways, and frame (photo slot) assignments.
- *
- * Rooms are placed in a zigzag pattern:
- *   foyer -> south -> east -> south -> west -> south -> east -> ...
+ * Dynamically size a gallery room based on how many photographs it holds.
  */
-export function computeLayout(photoCount) {
-  const rooms = [];
+function dimensionsForCount(count) {
+  if (count <= 2) return { width: 11, depth: 9.5, height: 6.8 };
+  if (count <= 4) return { width: 12.5, depth: 10.5, height: 7.0 };
+  if (count <= 6) return { width: 14, depth: 11.5, height: 7.0 };
+  return { width: 16, depth: 13, height: 7.2 };
+}
 
-  // Direction sequence for zigzag placement.
-  // Each entry describes how to move from the previous room to the next.
-  // 'exitWall' is the wall on the previous room where the doorway is placed.
-  // The entering wall on the new room is the opposite of exitWall.
-  const directionSequence = [
-    { dx: 0, dz: 1, exitWall: 'south' },  // move south
-    { dx: 1, dz: 0, exitWall: 'east' },   // move east
-    { dx: 0, dz: 1, exitWall: 'south' },  // move south
-    { dx: -1, dz: 0, exitWall: 'west' },  // move west
-  ];
+function friendshipDimensionsForCount(count) {
+  if (count <= 4) return { width: 12.5, depth: 12.5, height: 6.8 };
+  if (count <= 6) return { width: 14.5, depth: 13.5, height: 7.0 };
+  return { width: 16.5, depth: 15.0, height: 7.2 };
+}
 
-  // Create the foyer
+// Winding zigzag pattern: turns east/west so the museum unfolds room-by-room
+// like a true private gallery instead of one long straight corridor.
+const DIRECTION_SEQUENCE = [
+  { dx: 0, dz: 1, exitWall: 'south' }, // south
+  { dx: 1, dz: 0, exitWall: 'east' },  // east
+  { dx: 0, dz: 1, exitWall: 'south' }, // south
+  { dx: -1, dz: 0, exitWall: 'west' }, // west
+];
+
+function roomsOverlap2D(a, b, eps = 0.01) {
+  const ox =
+    Math.min(a.x + a.w / 2, b.position.x + b.width / 2) -
+    Math.max(a.x - a.w / 2, b.position.x - b.width / 2);
+  const oz =
+    Math.min(a.z + a.d / 2, b.position.z + b.depth / 2) -
+    Math.max(a.z - a.d / 2, b.position.z - b.depth / 2);
+  return ox > eps && oz > eps;
+}
+
+/**
+ * Find a guaranteed non-overlapping world center for the next room along `dir`,
+ * plus the aligned doorway coordinate on the shared wall.
+ * Returns null if `dir` cannot fit with a clean doorway without overlapping prior rooms.
+ */
+function tryPlaceRoom(prevRoom, dims, dir, placedRooms) {
+  let x = prevRoom.position.x;
+  let z = prevRoom.position.z;
+
+  if (dir.dx !== 0) {
+    x = prevRoom.position.x + dir.dx * (prevRoom.width / 2 + dims.width / 2);
+    // Start aligned with previous room, then push south if ANY existing room overlaps
+    // (e.g. when a wide room turns east right below the wide foyer!)
+    for (let guard = 0; guard < placedRooms.length + 2; guard++) {
+      const candidate = { x, z, w: dims.width, d: dims.depth };
+      const blocker = placedRooms.find((r) => roomsOverlap2D(candidate, r));
+      if (!blocker) break;
+      z = blocker.position.z + blocker.depth / 2 + dims.depth / 2;
+    }
+
+    // Double-check no overlap remains
+    if (placedRooms.some((r) => roomsOverlap2D({ x, z, w: dims.width, d: dims.depth }, r))) {
+      return null;
+    }
+
+    // Ensure shared wall along Z has room for a full doorway + framing pilasters
+    const overlapMinZ = Math.max(prevRoom.position.z - prevRoom.depth / 2, z - dims.depth / 2);
+    const overlapMaxZ = Math.min(prevRoom.position.z + prevRoom.depth / 2, z + dims.depth / 2);
+    if (overlapMaxZ - overlapMinZ < MIN_DOORWAY_WALL_CLEAR) {
+      return null;
+    }
+
+    const doorWorldZ = (overlapMinZ + overlapMaxZ) / 2;
+    return { x, z, doorWorldX: null, doorWorldZ };
+  }
+
+  // Moving south (positive Z)
+  z = prevRoom.position.z + prevRoom.depth / 2 + dims.depth / 2;
+  const candidate = { x, z, w: dims.width, d: dims.depth };
+  if (placedRooms.some((r) => roomsOverlap2D(candidate, r))) {
+    return null;
+  }
+
+  const overlapMinX = Math.max(prevRoom.position.x - prevRoom.width / 2, x - dims.width / 2);
+  const overlapMaxX = Math.min(prevRoom.position.x + prevRoom.width / 2, x + dims.width / 2);
+  if (overlapMaxX - overlapMinX < MIN_DOORWAY_WALL_CLEAR) {
+    return null;
+  }
+
+  const doorWorldX = (overlapMinX + overlapMaxX) / 2;
+  return { x, z, doorWorldX, doorWorldZ: null };
+}
+
+function connectRooms(prevRoom, nextRoom, dir, placement) {
+  const entryWall = oppositeWall(dir.exitWall);
+
+  // Convert shared world doorway coordinate into each room's local wall coordinate (0..wallLength)
+  const prevDoorPos = (dir.exitWall === 'north' || dir.exitWall === 'south')
+    ? placement.doorWorldX - (prevRoom.position.x - prevRoom.width / 2)
+    : placement.doorWorldZ - (prevRoom.position.z - prevRoom.depth / 2);
+
+  const nextDoorPos = (entryWall === 'north' || entryWall === 'south')
+    ? placement.doorWorldX - (nextRoom.position.x - nextRoom.width / 2)
+    : placement.doorWorldZ - (nextRoom.position.z - nextRoom.depth / 2);
+
+  prevRoom.doorways.push({
+    wall: dir.exitWall,
+    position: prevDoorPos,
+    width: DOORWAY_WIDTH,
+    height: DOORWAY_HEIGHT,
+  });
+
+  nextRoom.doorways.push({
+    wall: entryWall,
+    position: nextDoorPos,
+    width: DOORWAY_WIDTH,
+    height: DOORWAY_HEIGHT,
+  });
+
+  nextRoom.entryWall = entryWall;
+  nextRoom.entryDoorOffset = (entryWall === 'north' || entryWall === 'south')
+    ? nextDoorPos - nextRoom.width / 2
+    : nextDoorPos - nextRoom.depth / 2;
+  nextRoom.farWall = oppositeWall(entryWall);
+
+  if (nextRoom.type === 'friendship') {
+    prevRoom.friendshipDoorWall = dir.exitWall;
+    prevRoom.friendshipDoorOffset = (dir.exitWall === 'north' || dir.exitWall === 'south')
+      ? prevDoorPos - prevRoom.width / 2
+      : prevDoorPos - prevRoom.depth / 2;
+  }
+}
+
+/**
+ * Build a winding zigzag layout with guaranteed zero 2D room overlap and aligned doorways.
+ */
+function buildLayoutFromRoomPlans(roomPlans) {
   const foyer = {
     type: 'foyer',
     width: FOYER_WIDTH,
@@ -51,94 +163,131 @@ export function computeLayout(photoCount) {
     position: { x: 0, z: 0 },
     doorways: [],
     photoSlots: 0,
+    photos: [],
+    section: null,
   };
-  rooms.push(foyer);
 
-  if (photoCount === 0) return { rooms };
+  const rooms = [foyer];
 
-  // Calculate number of gallery rooms needed
-  const galleryCount = Math.ceil(photoCount / FRAMES_PER_ROOM);
-
-  let photosRemaining = photoCount;
-
-  // Track current position for placement
-  let curX = 0;
-  let curZ = 0;
-
-  for (let i = 0; i < galleryCount; i++) {
+  for (let i = 0; i < roomPlans.length; i++) {
+    const plan = roomPlans[i];
     const prevRoom = rooms[rooms.length - 1];
+    const dims = plan.dims || dimensionsForCount(plan.photoSlots);
 
-    // Determine the direction from prevRoom to this new gallery
-    const dir = directionSequence[i % directionSequence.length];
+    // Try the preferred zigzag direction first; fall back cleanly to south if blocked
+    const preferred = DIRECTION_SEQUENCE[i % DIRECTION_SEQUENCE.length];
+    const fallbackOrder = [preferred, DIRECTION_SEQUENCE[0], DIRECTION_SEQUENCE[1], DIRECTION_SEQUENCE[3]];
 
-    // Calculate the spacing based on the previous room and new room dimensions.
-    // We need to move from prevRoom center to new room center.
-    // Along the movement axis, the distance is half the previous room + half the new room.
-    const prevHalfW = prevRoom.width / 2;
-    const prevHalfD = prevRoom.depth / 2;
-    const newHalfW = GALLERY_WIDTH / 2;
-    const newHalfD = GALLERY_DEPTH / 2;
-
-    // Compute step size along x and z
-    let stepX = 0;
-    let stepZ = 0;
-    if (dir.dx !== 0) {
-      // Moving east or west: step along x by half-widths
-      stepX = dir.dx * (prevHalfW + newHalfW);
-    }
-    if (dir.dz !== 0) {
-      // Moving south (positive z): step along z by half-depths
-      stepZ = dir.dz * (prevHalfD + newHalfD);
+    let chosenDir = null;
+    let chosenPlacement = null;
+    for (const candidateDir of fallbackOrder) {
+      const p = tryPlaceRoom(prevRoom, dims, candidateDir, rooms);
+      if (p) {
+        chosenDir = candidateDir;
+        chosenPlacement = p;
+        break;
+      }
     }
 
-    curX = prevRoom.position.x + stepX;
-    curZ = prevRoom.position.z + stepZ;
+    // Absolute safety fallback: push straight south past the furthest room edge
+    if (!chosenPlacement) {
+      const maxZ = Math.max(...rooms.map((r) => r.position.z + r.depth / 2));
+      chosenDir = DIRECTION_SEQUENCE[0];
+      chosenPlacement = {
+        x: prevRoom.position.x,
+        z: maxZ + dims.depth / 2,
+        doorWorldX: prevRoom.position.x,
+        doorWorldZ: null,
+      };
+    }
 
-    const slotsInThisRoom = Math.min(photosRemaining, FRAMES_PER_ROOM);
-
-    const gallery = {
-      type: 'gallery',
-      width: GALLERY_WIDTH,
-      depth: GALLERY_DEPTH,
-      height: GALLERY_HEIGHT,
-      position: { x: curX, z: curZ },
+    const room = {
+      type: plan.type || 'gallery',
+      width: dims.width,
+      depth: dims.depth,
+      height: dims.height,
+      position: { x: chosenPlacement.x, z: chosenPlacement.z },
       doorways: [],
-      photoSlots: slotsInThisRoom,
+      photoSlots: plan.photoSlots,
+      photos: plan.photos || [],
+      section: plan.section || null,
+      partIndex: plan.partIndex || 0,
+      totalParts: plan.totalParts || 1,
+      entryWall: null,
+      entryDoorOffset: 0,
+      farWall: null,
     };
 
-    // Create a doorway pair connecting prevRoom and this gallery.
-    // The previous room gets a doorway on its exit wall.
-    // The new gallery gets a doorway on the opposite (entry) wall.
-    const entryWall = oppositeWall(dir.exitWall);
-
-    // Doorway position is the center of the wall
-    const prevDoorwayPos = (dir.exitWall === 'north' || dir.exitWall === 'south')
-      ? prevRoom.width / 2
-      : prevRoom.depth / 2;
-
-    const newDoorwayPos = (entryWall === 'north' || entryWall === 'south')
-      ? GALLERY_WIDTH / 2
-      : GALLERY_DEPTH / 2;
-
-    prevRoom.doorways.push({
-      wall: dir.exitWall,
-      position: prevDoorwayPos,
-      width: DOORWAY_WIDTH,
-      height: DOORWAY_HEIGHT,
-    });
-
-    gallery.doorways.push({
-      wall: entryWall,
-      position: newDoorwayPos,
-      width: DOORWAY_WIDTH,
-      height: DOORWAY_HEIGHT,
-    });
-
-    rooms.push(gallery);
-    photosRemaining -= slotsInThisRoom;
+    connectRooms(prevRoom, room, chosenDir, chosenPlacement);
+    rooms.push(room);
   }
 
   return { rooms };
+}
+
+/**
+ * Backward-compatible numeric layout computation used by legacy tests/callers.
+ */
+export function computeLayout(photoCount) {
+  if (!photoCount || photoCount <= 0) {
+    return buildLayoutFromRoomPlans([]);
+  }
+
+  const galleryCount = Math.ceil(photoCount / FRAMES_PER_ROOM);
+  let remaining = photoCount;
+  const plans = [];
+
+  for (let i = 0; i < galleryCount; i++) {
+    const slots = Math.min(remaining, FRAMES_PER_ROOM);
+    plans.push({
+      type: 'gallery',
+      photoSlots: slots,
+      dims: { width: GALLERY_WIDTH, depth: GALLERY_DEPTH, height: GALLERY_HEIGHT },
+    });
+    remaining -= slots;
+  }
+
+  return buildLayoutFromRoomPlans(plans);
+}
+
+/**
+ * Dynamic, section-aware winding zigzag museum layout.
+ * - Winding turns (south -> east -> south -> west) instead of one straight corridor.
+ * - Guaranteed zero 2D overlap between ANY pair of rooms regardless of width/depth.
+ * - Always places the special "Our Personal Memories" room at the far end.
+ */
+export function computeLayoutFromPhotos(photos, { includeFriendshipRoom = true } = {}) {
+  const allPhotos = photos || [];
+  const groups = groupLifePhotosBySection(allPhotos);
+  const plans = [];
+
+  for (const { section, photos: secPhotos } of groups) {
+    const totalParts = Math.ceil(secPhotos.length / FRAMES_PER_ROOM);
+    for (let part = 0; part < totalParts; part++) {
+      const slice = secPhotos.slice(part * FRAMES_PER_ROOM, (part + 1) * FRAMES_PER_ROOM);
+      plans.push({
+        type: 'gallery',
+        photoSlots: slice.length,
+        photos: slice,
+        section,
+        partIndex: part,
+        totalParts,
+      });
+    }
+  }
+
+  if (includeFriendshipRoom) {
+    const friendPhotos = getFriendshipPhotos(allPhotos);
+    plans.push({
+      type: 'friendship',
+      photoSlots: friendPhotos.length,
+      photos: friendPhotos,
+      dims: friendshipDimensionsForCount(friendPhotos.length),
+      section: { id: 'friendship', title: 'Our Personal Memories' },
+    });
+  }
+
+  return buildLayoutFromRoomPlans(plans);
 }
 
 export {
@@ -151,4 +300,5 @@ export {
   FOYER_HEIGHT,
   DOORWAY_WIDTH,
   DOORWAY_HEIGHT,
+  dimensionsForCount,
 };

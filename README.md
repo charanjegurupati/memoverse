@@ -1,50 +1,66 @@
-# Personal Museum
+# A Journey Through Your Life — Luxury 3D Birthday Memory Museum
 
-A personal 3D virtual photo gallery where you upload your photos and walk through them displayed on the walls of a museum-like environment.
-
-Built with vanilla Three.js — no frameworks, no backend. Everything runs in the browser.
+An immersive, private luxury 3D art gallery built with vanilla Three.js and Vite, designed as a birthday tribute for a best friend.
 
 ## Features
 
-- **First-person walkthrough** — WASD movement, mouse look, fullscreen immersion
-- **Auto-generated rooms** — Upload any number of photos; the museum builds itself with connected gallery rooms
-- **Grand foyer** — Welcome hall with title text, exhibit info, and chandelier lighting
-- **Feature walls** — Walls with single large landscape paintings alongside standard gallery arrangements
-- **3D photo frames** — Aspect-ratio-preserving frames with white mat, dark wood border, and spotlight illumination
-- **Background music** — Sequential multi-track playlist with mute toggle (persisted)
-- **Client-side storage** — Photos stored in IndexedDB, no server needed
-- **Texture optimization** — Large images auto-downscaled to 2048px on upload
+- **Grand Entrance Hall**: Ivory Venetian plaster walls, polished Calacatta cream & gold marble floors, classical fluted pillars, tiered crystal chandelier, drifting golden dust motes, and a live 3D welcome screen displaying *"A Journey Through Your Life"*.
+- **Dynamic Chronological Life Gallery**: Automatically organizes photos into non-empty life stages (*Childhood Memories*, *School Days*, *Teenage Years*, *Growing Up*, *College Life*, *Recent Memories*, *The Person You Are Today*), sorted strictly by explicit year/age/order (never guessed). Scales room sizes dynamically and splits large sections into connected sub-rooms.
+- **Interactive Enlarged Lightbox**: Approach and aim at any framed photograph (`Click` or press `E`) to open a framed enlarged view with caption, year, age, section, story, and Prev/Next arrows.
+- **Special "Our Personal Memories" Room**: A distinct, cozy, golden-lit friendship sanctuary at the far end featuring dark walnut herringbone parquet flooring, amber silk walls, woven rug, fairy string light garlands, ornate double-gold frames, and editable friendship caption plaques.
+- **Emotional Finale Display**: A monumental illuminated golden wall at the far end of the friendship room displaying your message, highlighted sentence (*"Our bond stays until our last breath."*), and birthday greeting (*"Happy Birthday, My Friend ❤️"*), all editable by the curator.
+- **Administrator-Protected Photo Manager**: Discreet `🔒 Manage Photos` button requiring administrator sign-in before revealing upload, drag-and-drop, replace, edit, reorder, preview, and remove (with confirmation) controls.
+- **Dual-Mode Persistence**: Works out of the box locally with **IndexedDB**, and upgrades automatically to shared multi-device **Vercel Blob** storage with HttpOnly HMAC-signed admin cookies when deployed to Vercel.
+- **Optional Background Music**: Disabled by default until started by the visitor, with smooth fade-in, sequential looping (`public/personal-museum-bg-songs/`), volume slider, and in-tour **`M`** shortcut.
+- **Performance & Memory Safety**: Distance-based lazy photo texture loading, capped real spotlights, `PCFSoftShadowMap` shadows, Three.js vendor chunk splitting, and complete GPU texture/material disposal on rebuild.
 
-## Getting Started
+## Controls
+
+| Key | Action |
+|-----|--------|
+| `W` `A` `S` `D` / Arrow Keys | Walk around |
+| `Shift` | Walk slightly faster |
+| `Mouse` | Look around |
+| `Click` / `E` | Inspect aimed photograph |
+| `M` | Toggle background music |
+| `ESC` | Close lightbox / Pause tour |
+
+## Local Development
 
 ```bash
 npm install
 npm run dev
 ```
 
-1. Open the dev server URL in your browser
-2. Click **Upload Photos** and select your images
-3. Click **Start the Tour**
-4. Walk with **WASD**, look with **mouse**, press **ESC** to exit
+1. Open the local Vite URL in your browser.
+2. Click **`🔒 Manage Photos`** and create a local curator passcode (4+ chars) to add/edit photos and messages locally.
+3. Click **`Begin the Journey`** to explore the museum.
 
-## Background Music
+## Deploying to Vercel with Shared Persistent Storage
 
-Place MP3 files in `public/personal-museum-bg-songs/`. Tracks play sequentially in a loop.
+Local IndexedDB storage only lives inside one browser. To share uploaded photos across every visitor and device on Vercel:
 
-## Tech Stack
+1. Install the Vercel Blob SDK inside `personal-museum`:
+   ```bash
+   npm install @vercel/blob
+   ```
+2. Push this project to GitHub and import it into [Vercel](https://vercel.com/).
+3. In your Vercel project → **Storage**, attach a **Vercel Blob** store (this automatically adds `BLOB_READ_WRITE_TOKEN`).
+4. In **Settings → Environment Variables**, add:
+   - `ADMIN_PASSWORD` — strong password for signing in to **Manage Photos**
+   - `ADMIN_SESSION_SECRET` *(optional)* — long random secret for signing session cookies
+5. Redeploy. The app automatically detects `/api/health` and switches to **Cloud Storage · Shared** mode.
 
-- [Three.js](https://threejs.org/) — 3D rendering
-- [idb](https://github.com/jakearchibald/idb) — IndexedDB wrapper
-- [Vite](https://vitejs.dev/) — Build tool
+See [.env.example](.env.example) for reference.
 
 ## Scripts
 
 | Command | Description |
 |---------|-------------|
-| `npm run dev` | Start dev server |
+| `npm run dev` | Start Vite dev server |
 | `npm run build` | Production build to `dist/` |
 | `npm run preview` | Preview production build |
-| `npm test` | Run tests |
+| `npm test` | Run Vitest unit tests |
 
 ## License
 

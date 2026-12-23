@@ -1,44 +1,65 @@
-import { savePhoto, getPhotoCount } from '../storage/db.js';
+import { addPhotoItem, countPhotos } from '../storage/repository.js';
 
 const MAX_TEXTURE_SIZE = 2048;
 
 /**
  * Downscale an image if it exceeds MAX_TEXTURE_SIZE on its longest edge.
- * Returns { blob, width, height } with the (possibly resized) image.
+ * Returns { blob, width, height, name } with the optimized image.
  */
-async function processImage(file) {
+export async function processImageFile(file) {
   const bitmap = await createImageBitmap(file);
-  let { width, height } = bitmap;
+  const { width, height } = bitmap;
 
-  if (width <= MAX_TEXTURE_SIZE && height <= MAX_TEXTURE_SIZE) {
+  if (width <= MAX_TEXTURE_SIZE && height <= MAX_TEXTURE_SIZE && file.size <= 1_800_000) {
     bitmap.close();
-    return { blob: file, width, height };
+    return { blob: file, width, height, name: file.name };
   }
 
-  // Downscale
-  const scale = MAX_TEXTURE_SIZE / Math.max(width, height);
+  const scale = Math.min(1, MAX_TEXTURE_SIZE / Math.max(width, height));
   const newW = Math.round(width * scale);
   const newH = Math.round(height * scale);
 
-  const canvas = new OffscreenCanvas(newW, newH);
+  const canvas = typeof OffscreenCanvas !== 'undefined'
+    ? new OffscreenCanvas(newW, newH)
+    : Object.assign(document.createElement('canvas'), { width: newW, height: newH });
+
   const ctx = canvas.getContext('2d');
   ctx.drawImage(bitmap, 0, 0, newW, newH);
   bitmap.close();
 
-  const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
-  return { blob, width: newW, height: newH };
+  let blob;
+  if (typeof canvas.convertToBlob === 'function') {
+    blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.88 });
+  } else {
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+  }
+
+  return { blob, width: newW, height: newH, name: file.name };
 }
 
 /**
- * Process and save uploaded files.
- * Accepts a FileList from an <input type="file">.
- * Returns the new total photo count.
+ * Process and save one or more uploaded files with optional default section/collection.
  */
-export async function handleUpload(fileList) {
-  for (const file of fileList) {
-    if (!file.type.startsWith('image/')) continue;
-    const { blob, width, height } = await processImage(file);
-    await savePhoto({ blob, name: file.name, width, height });
+export async function handleUpload(fileList, defaults = {}, onProgress = null) {
+  const validFiles = [...fileList].filter((f) => f.type.startsWith('image/'));
+  const added = [];
+
+  for (let i = 0; i < validFiles.length; i++) {
+    const file = validFiles[i];
+    if (onProgress) onProgress(i + 1, validFiles.length, file.name);
+    const processed = await processImageFile(file);
+    const saved = await addPhotoItem({
+      ...processed,
+      section: defaults.section || 'general',
+      collection: defaults.collection || 'life',
+      caption: '',
+      year: defaults.year || '',
+      age: defaults.age || '',
+      description: '',
+    });
+    added.push(saved);
   }
-  return getPhotoCount();
+
+  const total = await countPhotos();
+  return { total, added };
 }

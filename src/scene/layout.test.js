@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeLayout } from './layout.js';
+import { computeLayout, computeLayoutFromPhotos } from './layout.js';
 
 describe('computeLayout', () => {
   it('should return just a foyer for 0 photos', () => {
@@ -42,6 +42,104 @@ describe('computeLayout', () => {
         const samePos = a.position.x === b.position.x && a.position.z === b.position.z;
         expect(samePos).toBe(false);
       }
+    }
+  });
+});
+
+describe('computeLayoutFromPhotos', () => {
+  it('avoids empty sections, scales room size to photo count, and appends friendship room', () => {
+    const few = [
+      { id: 1, name: 'c1.jpg', section: 'childhood', year: 2004 },
+      { id: 2, name: 'c2.jpg', section: 'childhood', year: 2006 },
+    ];
+    const layoutFew = computeLayoutFromPhotos(few);
+    expect(layoutFew.rooms).toHaveLength(3); // foyer + 1 compact childhood room + friendship room
+    expect(layoutFew.rooms[1].section.id).toBe('childhood');
+    expect(layoutFew.rooms[1].width).toBeLessThan(14);
+    expect(layoutFew.rooms[2].type).toBe('friendship');
+    expect(layoutFew.rooms[2].farWall).not.toBe(layoutFew.rooms[2].entryWall);
+  });
+
+  it('splits large sections across multiple connected rooms and keeps doorways aligned', () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      id: i + 1,
+      name: `school-${i}.jpg`,
+      section: 'school',
+      year: 2008 + i,
+    }));
+    const layout = computeLayoutFromPhotos(many);
+    expect(layout.rooms).toHaveLength(4); // foyer + 2 school rooms (8 + 3) + friendship room
+    expect(layout.rooms[1].photos).toHaveLength(8);
+    expect(layout.rooms[2].photos).toHaveLength(3);
+    expect(layout.rooms[1].totalParts).toBe(2);
+    expect(layout.rooms[2].partIndex).toBe(1);
+    expect(layout.rooms[3].type).toBe('friendship');
+    expect(layout.rooms[2].friendshipDoorWall).toBeDefined();
+
+    // Check adjacent doorways touch in world space
+    for (let i = 0; i < layout.rooms.length - 1; i++) {
+      const a = layout.rooms[i];
+      const b = layout.rooms[i + 1];
+      const touchX = Math.abs(Math.abs(b.position.x - a.position.x) - (a.width / 2 + b.width / 2)) < 0.001;
+      const touchZ = Math.abs(Math.abs(b.position.z - a.position.z) - (a.depth / 2 + b.depth / 2)) < 0.001;
+      expect(touchX || touchZ).toBe(true);
+    }
+  });
+
+  it('never overlaps any pair of room rectangles across different photo counts', () => {
+    for (const count of [0, 1, 2, 3, 5, 8, 12, 20]) {
+      const photos = Array.from({ length: count }, (_, i) => ({
+        id: i + 1,
+        section: i < 4 ? 'childhood' : i < 10 ? 'school' : 'college',
+        year: 2005 + i,
+      }));
+      const layout = computeLayoutFromPhotos(photos);
+
+      for (let i = 0; i < layout.rooms.length; i++) {
+        for (let j = i + 1; j < layout.rooms.length; j++) {
+          const a = layout.rooms[i];
+          const b = layout.rooms[j];
+          const overlapX =
+            Math.min(a.position.x + a.width / 2, b.position.x + b.width / 2) -
+            Math.max(a.position.x - a.width / 2, b.position.x - b.width / 2);
+          const overlapZ =
+            Math.min(a.position.z + a.depth / 2, b.position.z + b.depth / 2) -
+            Math.max(a.position.z - a.depth / 2, b.position.z - b.depth / 2);
+          expect(overlapX > 0.001 && overlapZ > 0.001).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('uses winding zigzag turns (not a straight line) and aligns every doorway in world space', () => {
+    const photos = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      section: i < 4 ? 'childhood' : i < 8 ? 'school' : 'college',
+      year: 2005 + i,
+    }));
+    const layout = computeLayoutFromPhotos(photos);
+    const xValues = new Set(layout.rooms.map((r) => r.position.x));
+    expect(xValues.size).toBeGreaterThan(1);
+
+    // Verify connecting doorways match at the exact same world coordinate
+    const doorWorldCoord = (room, dw) => {
+      if (dw.wall === 'north') return { x: room.position.x - room.width / 2 + dw.position, z: room.position.z - room.depth / 2 };
+      if (dw.wall === 'south') return { x: room.position.x - room.width / 2 + dw.position, z: room.position.z + room.depth / 2 };
+      if (dw.wall === 'west')  return { x: room.position.x - room.width / 2, z: room.position.z - room.depth / 2 + dw.position };
+      return { x: room.position.x + room.width / 2, z: room.position.z - room.depth / 2 + dw.position };
+    };
+
+    for (let i = 0; i < layout.rooms.length - 1; i++) {
+      const a = layout.rooms[i];
+      const b = layout.rooms[i + 1];
+      const matched = a.doorways.some((da) => {
+        const pa = doorWorldCoord(a, da);
+        return b.doorways.some((db) => {
+          const pb = doorWorldCoord(b, db);
+          return Math.abs(pa.x - pb.x) < 0.01 && Math.abs(pa.z - pb.z) < 0.01;
+        });
+      });
+      expect(matched).toBe(true);
     }
   });
 });
