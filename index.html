@@ -326,18 +326,24 @@
       width: 116px;
       height: 116px;
       border-radius: 50%;
-      background: rgba(18, 14, 10, 0.42);
-      border: 1.5px solid rgba(201, 165, 78, 0.45);
+      background: rgba(18, 14, 10, 0.34);
+      border: 1.5px solid rgba(201, 165, 78, 0.42);
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       pointer-events: auto;
       touch-action: none;
-      transition: background 0.18s ease, border-color 0.18s ease;
+      opacity: 0.72;
+      transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
     }
 
     .tc-joy-base.active {
-      background: rgba(28, 21, 14, 0.62);
-      border-color: rgba(231, 207, 142, 0.85);
+      background: rgba(28, 21, 14, 0.58);
+      border-color: rgba(231, 207, 142, 0.9);
+      opacity: 1;
+    }
+
+    .tc-joy-base.floating {
+      will-change: left, top;
     }
 
     .tc-joy-ring {

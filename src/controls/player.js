@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const MOVE_SPEED = 3.2;
 const SPRINT_MULT = 1.45;
-const TOUCH_MOVE_SPEED = 7.4; // crisp, responsive walk pace on mobile phones
+const TOUCH_MOVE_SPEED = 9.6; // buttery brisk Free Fire–style pace on mobile phones
 const MOUSE_SENSITIVITY = 0.002;
 const PLAYER_HEIGHT = 1.65;
 const PITCH_LIMIT = Math.PI * 0.46; // ~83 degrees
@@ -144,7 +144,7 @@ export class PlayerController {
 
     // Silky-smooth damped camera rotation for mobile touch swiping
     if (this.touchActive && !this.isLocked) {
-      const lookEase = 1 - Math.exp(-20 * dt);
+      const lookEase = 1 - Math.exp(-26 * dt);
       this.euler.y += (this.targetYaw - this.euler.y) * lookEase;
       this.euler.x += (this.targetPitch - this.euler.x) * lookEase;
       this.camera.quaternion.setFromEuler(this.euler);
@@ -175,8 +175,10 @@ export class PlayerController {
     const targetVx = (this.direction.x * cos + this.direction.z * sin) * speed;
     const targetVz = (-this.direction.x * sin + this.direction.z * cos) * speed;
 
-    // Snappy yet smooth velocity response
-    const damping = 1 - Math.exp((this.touchActive && !this.isLocked ? -14 : -10) * dt);
+    // Buttery acceleration when moving, soft glide deceleration when releasing
+    const isTouchOnly = this.touchActive && !this.isLocked;
+    const dampRate = isTouchOnly ? (isMoving ? -16 : -11) : -10;
+    const damping = 1 - Math.exp(dampRate * dt);
     this.velocity.x += (targetVx - this.velocity.x) * damping;
     this.velocity.z += (targetVz - this.velocity.z) * damping;
 
