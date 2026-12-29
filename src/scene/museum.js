@@ -124,6 +124,25 @@ export async function buildMuseum() {
           roomDesc.friendshipDoorOffset || 0
         );
         foyerGroup.add(sign);
+      } else if (roomDesc.exitWall && roomDesc.nextRoom?.section) {
+        // Place Chapter I name board OUTSIDE the room, above the foyer archway leading into it
+        const nextBanner = createSectionBanner(
+          mats,
+          roomDesc.nextRoom.section,
+          roomDesc.nextRoom.partIndex || 0,
+          roomDesc.nextRoom.totalParts || 1
+        );
+        nextBanner.scale.setScalar(0.84);
+        positionWallBanner(
+          nextBanner,
+          roomDesc.exitWall,
+          roomDesc.width,
+          roomDesc.depth,
+          4.64,
+          0.18,
+          roomDesc.exitDoorOffset || 0
+        );
+        foyerGroup.add(nextBanner);
       }
       museumGroup.add(foyerGroup);
       collisionMeshes.push(...colliders);
@@ -159,27 +178,7 @@ export async function buildMuseum() {
 
     group.position.set(roomDesc.position.x, 0, roomDesc.position.z);
 
-    // Section banner above entry wall doorway
-    if (roomDesc.section && roomDesc.entryWall) {
-      const banner = createSectionBanner(
-        mats,
-        roomDesc.section,
-        roomDesc.partIndex || 0,
-        roomDesc.totalParts || 1
-      );
-      positionWallBanner(
-        banner,
-        roomDesc.entryWall,
-        roomDesc.width,
-        roomDesc.depth,
-        Math.min(roomDesc.height - 1.45, 5.15),
-        0.16,
-        roomDesc.entryDoorOffset || 0
-      );
-      group.add(banner);
-    }
-
-    // Elegant "Our Personal Memories" sign above doorway leading into the final room!
+    // Mount the NEXT chapter's name board OUTSIDE its room (above this room's exit doorway)
     if (roomDesc.friendshipDoorWall) {
       const fSign = createFriendshipEntranceSign(mats, settings);
       positionWallBanner(
@@ -192,6 +191,23 @@ export async function buildMuseum() {
         roomDesc.friendshipDoorOffset || 0
       );
       group.add(fSign);
+    } else if (roomDesc.exitWall && roomDesc.nextRoom?.section) {
+      const nextBanner = createSectionBanner(
+        mats,
+        roomDesc.nextRoom.section,
+        roomDesc.nextRoom.partIndex || 0,
+        roomDesc.nextRoom.totalParts || 1
+      );
+      positionWallBanner(
+        nextBanner,
+        roomDesc.exitWall,
+        roomDesc.width,
+        roomDesc.depth,
+        Math.min(roomDesc.height - 1.45, 4.82),
+        0.18,
+        roomDesc.exitDoorOffset || 0
+      );
+      group.add(nextBanner);
     }
 
     // Place ALL section photographs evenly across the widest unbroken wall segments
@@ -309,7 +325,7 @@ export async function buildMuseum() {
       group.add(chandelier);
       animatedObjects.chandeliers.push(chandelier);
 
-      const light = createRoomLight(group, roomDesc.height, numFixtures > 1 ? 20 : 18, 0xffe6bd);
+      const light = createRoomLight(group, roomDesc.height, numFixtures > 1 ? 13 : 11, 0xffe4b8);
       light.position.set(hallLongX ? offset : 0, roomDesc.height - 1.4, hallLongX ? 0 : offset);
       light.distance = hallLen >= 18 ? 28 : 22;
     }

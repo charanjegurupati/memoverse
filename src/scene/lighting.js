@@ -4,17 +4,17 @@ import * as THREE from 'three';
  * Add warm luxury ambient + hemisphere + soft directional skylighting to the scene.
  */
 export function createAmbientLighting(parent) {
-  // Soft warm ambient base so ivory walls stay rich and never murky
-  const ambient = new THREE.AmbientLight(0xfff6ea, 0.38);
+  // Calmer warm ambient base so walls stay rich sandstone-cream and photos pop clearly
+  const ambient = new THREE.AmbientLight(0xfff4e4, 0.26);
   parent.add(ambient);
 
-  // Hemisphere light: warm cream ceiling sky bounce, softer champagne-walnut ground bounce
-  const hemi = new THREE.HemisphereLight(0xfff8ee, 0x9b8468, 0.72);
+  // Hemisphere light: soft warm ceiling bounce, muted champagne-walnut ground bounce
+  const hemi = new THREE.HemisphereLight(0xfff4e2, 0x7d684f, 0.48);
   hemi.position.set(0, 12, 0);
   parent.add(hemi);
 
-  // Subtle angled warm gallery skylight casting gentle soft shadows
-  const key = new THREE.DirectionalLight(0xfff0d4, 0.72);
+  // Gentle angled warm gallery skylight casting soft shadows without blowing out walls
+  const key = new THREE.DirectionalLight(0xffeed0, 0.46);
   key.position.set(6, 18, 4);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);

@@ -168,11 +168,22 @@ function connectRooms(prevRoom, nextRoom, dir, placement) {
     : nextDoorPos - nextRoom.depth / 2;
   nextRoom.farWall = oppositeWall(entryWall);
 
+  // Record exit doorway metadata so the NEXT chapter's name board mounts OUTSIDE its room
+  // (on the previous room's wall directly above the doorway leading into it).
+  prevRoom.exitWall = dir.exitWall;
+  prevRoom.exitDoorOffset = (dir.exitWall === 'north' || dir.exitWall === 'south')
+    ? prevDoorPos - prevRoom.width / 2
+    : prevDoorPos - prevRoom.depth / 2;
+  prevRoom.nextRoom = {
+    type: nextRoom.type,
+    section: nextRoom.section,
+    partIndex: nextRoom.partIndex || 0,
+    totalParts: nextRoom.totalParts || 1,
+  };
+
   if (nextRoom.type === 'friendship') {
     prevRoom.friendshipDoorWall = dir.exitWall;
-    prevRoom.friendshipDoorOffset = (dir.exitWall === 'north' || dir.exitWall === 'south')
-      ? prevDoorPos - prevRoom.width / 2
-      : prevDoorPos - prevRoom.depth / 2;
+    prevRoom.friendshipDoorOffset = prevRoom.exitDoorOffset;
   }
 }
 

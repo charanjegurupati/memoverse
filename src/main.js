@@ -16,14 +16,14 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPre
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.94;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-// Scene — warm luxury ivory atmosphere
+// Scene — rich warm sandstone-cream luxury atmosphere
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf3ebe0);
-scene.fog = new THREE.FogExp2(0xf3ebe0, 0.015);
+scene.background = new THREE.Color(0xd2c4ae);
+scene.fog = new THREE.FogExp2(0xd2c4ae, 0.014);
 
 // Realistic interior reflections for polished marble, crystal, and antique gold
 const pmrem = new THREE.PMREMGenerator(renderer);

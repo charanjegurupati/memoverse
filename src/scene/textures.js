@@ -316,38 +316,41 @@ export function createMaterialLibrary() {
   const trackTex = (t) => { textures.push(t); return t; };
   const trackMat = (m) => { materials.push(m); return m; };
 
-  const plaster = buildPlasterTextures('#f5efe3', '#e6dac5', 11);
+  const plaster = buildPlasterTextures('#cbbaa1', '#b49f83', 11);
   trackTex(plaster.map);
   trackTex(plaster.roughnessMap);
 
-  const marble = buildMarbleFloorTextures({ seed: 42, tiles: 2 });
+  const marble = buildMarbleFloorTextures({ base: '#ddd2c0', seed: 42, tiles: 2 });
   trackTex(marble.map);
   trackTex(marble.roughnessMap);
 
   const wood = buildWoodTexture('#3a2719', 'rgba(18, 10, 5, 0.35)', 77);
   trackTex(wood);
 
-  const ceilingTex = buildCeilingTexture('#fcf8f1');
+  const ceilingTex = buildCeilingTexture('#e3d9c8');
   trackTex(ceilingTex);
 
   const wallMat = trackMat(new THREE.MeshStandardMaterial({
     map: plaster.map,
     roughnessMap: plaster.roughnessMap,
-    color: 0xffffff,
-    roughness: 0.92,
-    metalness: 0.02,
+    color: 0xf4ece0,
+    roughness: 0.94,
+    metalness: 0.01,
+    envMapIntensity: 0.45,
   }));
 
   const wainscotMat = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xeee5d5,
-    roughness: 0.68,
-    metalness: 0.03,
+    color: 0xb7a58b,
+    roughness: 0.78,
+    metalness: 0.02,
+    envMapIntensity: 0.4,
   }));
 
   const trimCreamMat = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xf7f1e6,
-    roughness: 0.55,
-    metalness: 0.04,
+    color: 0xdccfb9,
+    roughness: 0.65,
+    metalness: 0.03,
+    envMapIntensity: 0.5,
   }));
 
   const marbleMatBase = {
@@ -424,10 +427,10 @@ export function createMaterialLibrary() {
   }));
 
   const runnerMat = trackMat(new THREE.MeshStandardMaterial({
-    color: 0xdfd0b4,
-    roughness: 0.25,
-    metalness: 0.12,
-    envMapIntensity: 1.0,
+    color: 0xcab798,
+    roughness: 0.35,
+    metalness: 0.08,
+    envMapIntensity: 0.75,
   }));
 
   // Glossy specular crystal material WITHOUT transmission (transmission forces

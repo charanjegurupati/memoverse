@@ -225,7 +225,7 @@ export function createFoyer(photoCount, foyerDescriptor, mats, viewItems = null)
     }
   );
   const southPlaque = createFramedPlaque(mats, titleTex, 8.6, 1.85, 0xffffff, 0.45);
-  southPlaque.position.set(0, 6.25, FOYER_DEPTH / 2 - 0.16);
+  southPlaque.position.set(0, 6.45, FOYER_DEPTH / 2 - 0.16);
   southPlaque.rotation.y = Math.PI;
   group.add(southPlaque);
 
@@ -375,7 +375,7 @@ export function createFoyer(photoCount, foyerDescriptor, mats, viewItems = null)
     scale: 1.55,
     tiers: 2,
     addLight: true,
-    lightIntensity: 28,
+    lightIntensity: 18,
   });
   chandelier.position.set(0, FOYER_HEIGHT, 0);
   group.add(chandelier);
