@@ -6,10 +6,10 @@ const GALLERY_HEIGHT = 7;
 const FOYER_WIDTH = 18;
 const FOYER_DEPTH = 14;
 const FOYER_HEIGHT = 9;
-const FRAMES_PER_ROOM = 8;
+const FRAMES_PER_ROOM = 16; // spacious luxury halls hold up to 16 photos comfortably
 const DOORWAY_WIDTH = 2.8;
 const DOORWAY_HEIGHT = 3.8;
-const MIN_DOORWAY_WALL_CLEAR = DOORWAY_WIDTH + 1.2; // keeps generous casing clearance on both rooms
+const MIN_DOORWAY_WALL_CLEAR = DOORWAY_WIDTH + 1.2;
 
 /**
  * Return the opposite wall name.
@@ -24,13 +24,35 @@ function oppositeWall(wall) {
 }
 
 /**
- * Dynamically size a gallery room based on how many photographs it holds.
+ * Dynamically size & orient a gallery room along its entry->exit axis so large chapters
+ * (up to 16 photos) feel spacious and comfortable instead of creating excessive tiny rooms.
  */
-function dimensionsForCount(count) {
-  if (count <= 2) return { width: 11, depth: 9.5, height: 6.8 };
-  if (count <= 4) return { width: 12.5, depth: 10.5, height: 7.0 };
-  if (count <= 6) return { width: 14, depth: 11.5, height: 7.0 };
-  return { width: 16, depth: 13, height: 7.2 };
+function dimensionsForCount(count, dir = { dx: 0, dz: 1 }) {
+  let longAxis;
+  let crossAxis;
+  let height;
+
+  if (count <= 2) {
+    longAxis = 9.5; crossAxis = 11.0; height = 6.8;
+  } else if (count <= 4) {
+    longAxis = 11.0; crossAxis = 12.5; height = 7.0;
+  } else if (count <= 8) {
+    longAxis = 14.5; crossAxis = 12.5; height = 7.0;
+  } else if (count <= 12) {
+    const perSide = Math.ceil(count / 2);
+    longAxis = Math.max(19.5, perSide * 3.15 + 3.0);
+    crossAxis = 13.5;
+    height = 7.2;
+  } else {
+    const perSide = Math.ceil(count / 2);
+    longAxis = Math.min(28.5, Math.max(23.5, perSide * 3.1 + 3.0));
+    crossAxis = 14.0;
+    height = 7.2;
+  }
+
+  return dir.dx !== 0
+    ? { width: longAxis, depth: crossAxis, height }
+    : { width: crossAxis, depth: longAxis, height };
 }
 
 function friendshipDimensionsForCount(count, dir = { dx: 0, dz: 1 }) {
@@ -44,7 +66,6 @@ function friendshipDimensionsForCount(count, dir = { dx: 0, dz: 1 }) {
   } else if (count <= 6) {
     longAxis = 14.5; crossAxis = 13.5; height = 7.0;
   } else {
-    // Give every photograph ~3.0m of breathing space along both unbroken side walls
     longAxis = Math.min(42, perSide * 3.0 + 3.4);
     crossAxis = 13.5;
     height = 7.2;
@@ -56,7 +77,6 @@ function friendshipDimensionsForCount(count, dir = { dx: 0, dz: 1 }) {
 }
 
 // Winding zigzag pattern: turns east/west so the museum unfolds room-by-room
-// like a true private gallery instead of one long straight corridor.
 const DIRECTION_SEQUENCE = [
   { dx: 0, dz: 1, exitWall: 'south' }, // south
   { dx: 1, dz: 0, exitWall: 'east' },  // east
@@ -74,19 +94,12 @@ function roomsOverlap2D(a, b, eps = 0.01) {
   return ox > eps && oz > eps;
 }
 
-/**
- * Find a guaranteed non-overlapping world center for the next room along `dir`,
- * plus the aligned doorway coordinate on the shared wall.
- * Returns null if `dir` cannot fit with a clean doorway without overlapping prior rooms.
- */
 function tryPlaceRoom(prevRoom, dims, dir, placedRooms) {
   let x = prevRoom.position.x;
   let z = prevRoom.position.z;
 
   if (dir.dx !== 0) {
     x = prevRoom.position.x + dir.dx * (prevRoom.width / 2 + dims.width / 2);
-    // Start aligned with previous room, then push south if ANY existing room overlaps
-    // (e.g. when a wide room turns east right below the wide foyer!)
     for (let guard = 0; guard < placedRooms.length + 2; guard++) {
       const candidate = { x, z, w: dims.width, d: dims.depth };
       const blocker = placedRooms.find((r) => roomsOverlap2D(candidate, r));
@@ -94,12 +107,10 @@ function tryPlaceRoom(prevRoom, dims, dir, placedRooms) {
       z = blocker.position.z + blocker.depth / 2 + dims.depth / 2;
     }
 
-    // Double-check no overlap remains
     if (placedRooms.some((r) => roomsOverlap2D({ x, z, w: dims.width, d: dims.depth }, r))) {
       return null;
     }
 
-    // Ensure shared wall along Z has room for a full doorway + framing pilasters
     const overlapMinZ = Math.max(prevRoom.position.z - prevRoom.depth / 2, z - dims.depth / 2);
     const overlapMaxZ = Math.min(prevRoom.position.z + prevRoom.depth / 2, z + dims.depth / 2);
     if (overlapMaxZ - overlapMinZ < MIN_DOORWAY_WALL_CLEAR) {
@@ -110,7 +121,6 @@ function tryPlaceRoom(prevRoom, dims, dir, placedRooms) {
     return { x, z, doorWorldX: null, doorWorldZ };
   }
 
-  // Moving south (positive Z)
   z = prevRoom.position.z + prevRoom.depth / 2 + dims.depth / 2;
   const candidate = { x, z, w: dims.width, d: dims.depth };
   if (placedRooms.some((r) => roomsOverlap2D(candidate, r))) {
@@ -130,7 +140,6 @@ function tryPlaceRoom(prevRoom, dims, dir, placedRooms) {
 function connectRooms(prevRoom, nextRoom, dir, placement) {
   const entryWall = oppositeWall(dir.exitWall);
 
-  // Convert shared world doorway coordinate into each room's local wall coordinate (0..wallLength)
   const prevDoorPos = (dir.exitWall === 'north' || dir.exitWall === 'south')
     ? placement.doorWorldX - (prevRoom.position.x - prevRoom.width / 2)
     : placement.doorWorldZ - (prevRoom.position.z - prevRoom.depth / 2);
@@ -167,9 +176,6 @@ function connectRooms(prevRoom, nextRoom, dir, placement) {
   }
 }
 
-/**
- * Build a winding zigzag layout with guaranteed zero 2D room overlap and aligned doorways.
- */
 function buildLayoutFromRoomPlans(roomPlans) {
   const foyer = {
     type: 'foyer',
@@ -189,7 +195,6 @@ function buildLayoutFromRoomPlans(roomPlans) {
     const plan = roomPlans[i];
     const prevRoom = rooms[rooms.length - 1];
 
-    // Try the preferred zigzag direction first; fall back cleanly to south if blocked
     const preferred = DIRECTION_SEQUENCE[i % DIRECTION_SEQUENCE.length];
     const fallbackOrder = [preferred, DIRECTION_SEQUENCE[0], DIRECTION_SEQUENCE[1], DIRECTION_SEQUENCE[3]];
 
@@ -199,7 +204,7 @@ function buildLayoutFromRoomPlans(roomPlans) {
     for (const candidateDir of fallbackOrder) {
       const dims = plan.type === 'friendship'
         ? friendshipDimensionsForCount(plan.photoSlots, candidateDir)
-        : (plan.dims || dimensionsForCount(plan.photoSlots));
+        : (plan.dims || dimensionsForCount(plan.photoSlots, candidateDir));
       const p = tryPlaceRoom(prevRoom, dims, candidateDir, rooms);
       if (p) {
         chosenDir = candidateDir;
@@ -209,12 +214,11 @@ function buildLayoutFromRoomPlans(roomPlans) {
       }
     }
 
-    // Absolute safety fallback: push straight south past the furthest room edge
     if (!chosenPlacement) {
       chosenDir = DIRECTION_SEQUENCE[0];
       chosenDims = plan.type === 'friendship'
         ? friendshipDimensionsForCount(plan.photoSlots, chosenDir)
-        : (plan.dims || dimensionsForCount(plan.photoSlots));
+        : (plan.dims || dimensionsForCount(plan.photoSlots, chosenDir));
       const maxZ = Math.max(...rooms.map((r) => r.position.z + r.depth / 2));
       chosenPlacement = {
         x: prevRoom.position.x,
@@ -249,7 +253,7 @@ function buildLayoutFromRoomPlans(roomPlans) {
 }
 
 /**
- * Backward-compatible numeric layout computation used by legacy tests/callers.
+ * Backward-compatible numeric layout computation.
  */
 export function computeLayout(photoCount) {
   if (!photoCount || photoCount <= 0) {
@@ -274,9 +278,26 @@ export function computeLayout(photoCount) {
 }
 
 /**
+ * Split photos evenly across balanced rooms (e.g. 44 -> 15 + 15 + 14 instead of 16 + 16 + 12).
+ */
+function splitEvenly(photos, maxPerRoom) {
+  const numRooms = Math.ceil(photos.length / maxPerRoom);
+  const base = Math.floor(photos.length / numRooms);
+  const extra = photos.length % numRooms;
+  const chunks = [];
+  let cursor = 0;
+  for (let i = 0; i < numRooms; i++) {
+    const size = base + (i < extra ? 1 : 0);
+    chunks.push(photos.slice(cursor, cursor + size));
+    cursor += size;
+  }
+  return chunks;
+}
+
+/**
  * Dynamic, section-aware winding zigzag museum layout.
- * - Winding turns (south -> east -> south -> west) instead of one straight corridor.
- * - Guaranteed zero 2D overlap between ANY pair of rooms regardless of width/depth.
+ * - Balanced spacious rooms (up to 16 photos per hall).
+ * - Guaranteed zero 2D overlap between ANY pair of rooms.
  * - Always places the special "Our Personal Memories" room at the far end.
  */
 export function computeLayoutFromPhotos(photos, { includeFriendshipRoom = true } = {}) {
@@ -285,16 +306,15 @@ export function computeLayoutFromPhotos(photos, { includeFriendshipRoom = true }
   const plans = [];
 
   for (const { section, photos: secPhotos } of groups) {
-    const totalParts = Math.ceil(secPhotos.length / FRAMES_PER_ROOM);
-    for (let part = 0; part < totalParts; part++) {
-      const slice = secPhotos.slice(part * FRAMES_PER_ROOM, (part + 1) * FRAMES_PER_ROOM);
+    const chunks = splitEvenly(secPhotos, FRAMES_PER_ROOM);
+    for (let part = 0; part < chunks.length; part++) {
       plans.push({
         type: 'gallery',
-        photoSlots: slice.length,
-        photos: slice,
+        photoSlots: chunks[part].length,
+        photos: chunks[part],
         section,
         partIndex: part,
-        totalParts,
+        totalParts: chunks.length,
       });
     }
   }

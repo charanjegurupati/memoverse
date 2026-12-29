@@ -60,17 +60,17 @@ describe('computeLayoutFromPhotos', () => {
     expect(layoutFew.rooms[2].farWall).not.toBe(layoutFew.rooms[2].entryWall);
   });
 
-  it('splits large sections across multiple connected rooms and keeps doorways aligned', () => {
-    const many = Array.from({ length: 11 }, (_, i) => ({
+  it('splits large sections evenly across spacious rooms (up to 16) and keeps doorways aligned', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
       id: i + 1,
       name: `school-${i}.jpg`,
       section: 'school',
       year: 2008 + i,
     }));
     const layout = computeLayoutFromPhotos(many);
-    expect(layout.rooms).toHaveLength(4); // foyer + 2 school rooms (8 + 3) + friendship room
-    expect(layout.rooms[1].photos).toHaveLength(8);
-    expect(layout.rooms[2].photos).toHaveLength(3);
+    expect(layout.rooms).toHaveLength(4); // foyer + 2 school rooms (10 + 10) + friendship room
+    expect(layout.rooms[1].photos).toHaveLength(10);
+    expect(layout.rooms[2].photos).toHaveLength(10);
     expect(layout.rooms[1].totalParts).toBe(2);
     expect(layout.rooms[2].partIndex).toBe(1);
     expect(layout.rooms[3].type).toBe('friendship');
@@ -83,6 +83,51 @@ describe('computeLayoutFromPhotos', () => {
       const touchX = Math.abs(Math.abs(b.position.x - a.position.x) - (a.width / 2 + b.width / 2)) < 0.001;
       const touchZ = Math.abs(Math.abs(b.position.z - a.position.z) - (a.depth / 2 + b.depth / 2)) < 0.001;
       expect(touchX || touchZ).toBe(true);
+    }
+  });
+
+  it('lays out all 94 real chapter photos (Childhood -> Family -> Sister -> College -> Friendship) with zero overlap', () => {
+    const make = (prefix, count, section, collection = 'life') =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-${String(i + 1).padStart(2, '0')}`,
+        section,
+        collection,
+        width: 960,
+        height: 720,
+      }));
+    const all94 = [
+      ...make('childhood', 2, 'childhood'),
+      ...make('family', 44, 'family'),
+      ...make('sister', 16, 'sister'),
+      ...make('college', 12, 'college'),
+      ...make('friendship', 20, 'friendship', 'friendship'),
+    ];
+    const layout = computeLayoutFromPhotos(all94);
+    const chapterSequence = layout.rooms
+      .filter((r) => r.type === 'gallery')
+      .map((r) => `${r.section.roman}:${r.section.id}:${r.photos.length}`);
+    expect(chapterSequence).toEqual([
+      'I:childhood:2',
+      'II:family:15',
+      'II:family:15',
+      'II:family:14',
+      'III:sister:16',
+      'IV:college:12',
+    ]);
+    const totalPlaced = layout.rooms.reduce((s, r) => s + r.photos.length, 0);
+    expect(totalPlaced).toBe(94);
+
+    // Zero 2D overlap across all 8 rooms
+    for (let i = 0; i < layout.rooms.length; i++) {
+      for (let j = i + 1; j < layout.rooms.length; j++) {
+        const a = layout.rooms[i];
+        const b = layout.rooms[j];
+        const ox = Math.min(a.position.x + a.width / 2, b.position.x + b.width / 2) -
+          Math.max(a.position.x - a.width / 2, b.position.x - b.width / 2);
+        const oz = Math.min(a.position.z + a.depth / 2, b.position.z + b.depth / 2) -
+          Math.max(a.position.z - a.depth / 2, b.position.z - b.depth / 2);
+        expect(ox > 0.001 && oz > 0.001).toBe(false);
+      }
     }
   });
 

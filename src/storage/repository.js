@@ -278,9 +278,16 @@ export async function addPhotoItem({
   });
 }
 
+const BUNDLED_PREFIXES = ['childhood-', 'family-', 'sister-', 'college-', 'school-', 'teenage-', 'growing-up-', 'recent-', 'today-', 'friendship-'];
+
+function isBundledId(id) {
+  if (typeof id !== 'string') return false;
+  return BUNDLED_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
 export async function updatePhotoItem(id, patch) {
   const mode = await detectStorageMode();
-  const isBundled = typeof id === 'string' && id.startsWith('friendship-');
+  const isBundled = isBundledId(id);
 
   if (isBundled && mode !== 'cloud') {
     const overrides = loadBundledOverrides();
@@ -314,7 +321,7 @@ export async function replacePhotoImage(id, { blob, name, width, height }) {
 
 export async function removePhotoItem(id) {
   const mode = await detectStorageMode();
-  const isBundled = typeof id === 'string' && id.startsWith('friendship-');
+  const isBundled = isBundledId(id);
 
   if (isBundled && mode !== 'cloud') {
     const overrides = loadBundledOverrides();
@@ -353,7 +360,7 @@ export async function reorderPhotoItems(orderedIds) {
   let touchedBundled = false;
   for (let i = 0; i < orderedIds.length; i++) {
     const id = orderedIds[i];
-    if (typeof id === 'string' && id.startsWith('friendship-')) {
+    if (isBundledId(id)) {
       overrides.patches[id] = { ...(overrides.patches[id] || {}), order: i + 1 };
       touchedBundled = true;
     } else {

@@ -7,7 +7,7 @@ import { createFriendshipRoom } from './friendshipRoom.js';
 import { createMaterialLibrary } from './textures.js';
 import { createSectionBanner, createPlaqueTexture, createFramedPlaque } from './signage.js';
 import { createChandelier, createGoldenDustMotes } from './decor.js';
-import { createAmbientLighting, createRoomLight, createFrameSpotlight } from './lighting.js';
+import { createAmbientLighting, createRoomLight } from './lighting.js';
 import { createLazyPhotoLoader } from './textureLoader.js';
 import { listPhotos, loadMuseumSettings } from '../storage/repository.js';
 
@@ -194,22 +194,52 @@ export async function buildMuseum() {
       group.add(fSign);
     }
 
-    // Place section photographs strictly from roomDesc.photos
+    // Place ALL section photographs evenly across the widest unbroken wall segments
     const roomPhotos = roomDesc.photos || [];
     const frameable = wallSegments.filter((ws) => ws.segWidth >= 3.0);
     const sortedWalls = [...frameable].sort((a, b) => b.segWidth - a.segWidth);
+    const FRAME_PAD = 0.48;
+
+    // Prioritize widest full walls (typically the two long unbroken side walls)
+    const wallCaps = sortedWalls.map((ws) =>
+      Math.max(1, Math.floor((ws.segWidth - 1.6) / 2.65))
+    );
+    const allocation = new Array(sortedWalls.length).fill(0);
+    let toAssign = roomPhotos.length;
+
+    // Prefer filling the top 2 widest walls evenly first for clean museum symmetry
+    const primaryCount = Math.min(2, sortedWalls.length);
+    let guard = 0;
+    while (toAssign > 0 && guard < 200) {
+      guard++;
+      let placedAny = false;
+      const limit = allocation.slice(0, primaryCount).some((c, idx) => c < wallCaps[idx])
+        ? primaryCount
+        : sortedWalls.length;
+      for (let i = 0; i < limit && toAssign > 0; i++) {
+        if (allocation[i] < wallCaps[i]) {
+          allocation[i]++;
+          toAssign--;
+          placedAny = true;
+        }
+      }
+      if (!placedAny) break;
+    }
+
     let localIdx = 0;
+    for (let wi = 0; wi < sortedWalls.length; wi++) {
+      const framesOnWall = allocation[wi];
+      if (framesOnWall <= 0) continue;
+      const ws = sortedWalls[wi];
 
-    const MAX_SPOTLIGHTS_PER_ROOM = 2;
-    let spotlightsAdded = 0;
-
-    for (const ws of sortedWalls) {
-      if (localIdx >= roomPhotos.length) break;
-
-      const remaining = roomPhotos.length - localIdx;
-      const canPlaceTwo = ws.segWidth >= 8.5 && remaining >= 2;
-      const framesOnWall = canPlaceTwo ? 2 : 1;
-      const isFeatureWall = framesOnWall === 1;
+      const usableLen = framesOnWall === 1 ? 0 : Math.max(2.0, ws.segWidth - 3.4);
+      const stepLen = framesOnWall > 1 ? usableLen / (framesOnWall - 1) : ws.segWidth;
+      const maxFrameW = framesOnWall === 1
+        ? Math.max(1.2, Math.min(ws.segWidth - 1.8 - FRAME_PAD, 5.4))
+        : Math.max(1.25, Math.min(stepLen - 0.55 - FRAME_PAD, 2.75));
+      const maxFrameH = framesOnWall === 1
+        ? Math.min(roomDesc.height - 2.9, 3.3)
+        : 2.6;
 
       for (let f = 0; f < framesOnWall; f++) {
         if (localIdx >= roomPhotos.length) break;
@@ -221,7 +251,7 @@ export async function buildMuseum() {
         const viewIndex = viewItems.length;
         viewItems.push({ url, meta: photo });
 
-        const frameOpts = {
+        const frame = createFrame({
           textureUrl: url,
           photoWidth: photo.width,
           photoHeight: photo.height,
@@ -231,33 +261,20 @@ export async function buildMuseum() {
           viewIndex,
           lazyLoader,
           roomIndex,
-        };
-
-        // Account for mat + gold lip + walnut frame outer thickness (~0.46m total)
-        // so the ENTIRE frame & picture always fit comfortably inside its wall segment.
-        const FRAME_PAD = 0.48;
-        if (isFeatureWall) {
-          frameOpts.maxFrameWidth = Math.max(1.2, Math.min(ws.segWidth - 1.8 - FRAME_PAD, 5.4));
-          frameOpts.maxFrameHeight = Math.min(roomDesc.height - 2.9, 3.3);
-        } else {
-          frameOpts.maxFrameWidth = Math.max(1.2, Math.min(ws.segWidth / 2 - 1.35 - FRAME_PAD, 3.4));
-          frameOpts.maxFrameHeight = 2.7;
-        }
-
-        const frame = createFrame(frameOpts);
+          maxFrameWidth: maxFrameW,
+          maxFrameHeight: maxFrameH,
+        });
 
         const framePos = ws.mesh.position.clone();
-        if (framesOnWall === 2) {
-          const halfFrame = (frame.userData.frameWidth || 2.8) / 2;
-          const maxOffset = Math.max(0.8, ws.segWidth / 2 - halfFrame - 0.55);
-          const offsetAmount = Math.min(ws.segWidth * 0.25, maxOffset);
+        if (framesOnWall > 1) {
+          const lateral = -usableLen / 2 + f * stepLen;
           if (ws.wall === 'north' || ws.wall === 'south') {
-            framePos.x += (f === 0 ? -offsetAmount : offsetAmount);
+            framePos.x += lateral;
           } else {
-            framePos.z += (f === 0 ? -offsetAmount : offsetAmount);
+            framePos.z += lateral;
           }
         }
-        framePos.y = Math.max(2.35, roomDesc.height * 0.41);
+        framePos.y = Math.max(2.45, roomDesc.height * 0.40);
 
         frame.position.copy(framePos);
         frame.rotation.copy(ws.mesh.rotation);
@@ -273,27 +290,29 @@ export async function buildMuseum() {
           }
         });
 
-        if (spotlightsAdded < MAX_SPOTLIGHTS_PER_ROOM) {
-          const spotlight = createFrameSpotlight(framePos.clone(), ws.wall, roomDesc.height);
-          group.add(spotlight);
-          group.add(spotlight.target);
-          spotlightsAdded++;
-        }
-
         localIdx++;
       }
     }
 
-    const chandelier = createChandelier(mats, {
-      scale: 0.92,
-      tiers: 1,
-      addLight: false,
-    });
-    chandelier.position.set(0, roomDesc.height, 0);
-    group.add(chandelier);
-    animatedObjects.chandeliers.push(chandelier);
+    // Scale chandeliers and warm ambient room light (no extra SpotLights -> silky 60 FPS on mobile!)
+    const hallLongX = roomDesc.width >= roomDesc.depth;
+    const hallLen = Math.max(roomDesc.width, roomDesc.depth);
+    const numFixtures = hallLen >= 18 ? 2 : 1;
+    for (let fi = 0; fi < numFixtures; fi++) {
+      const offset = numFixtures === 1 ? 0 : (fi === 0 ? -hallLen * 0.24 : hallLen * 0.24);
+      const chandelier = createChandelier(mats, {
+        scale: 0.96,
+        tiers: 1,
+        addLight: false,
+      });
+      chandelier.position.set(hallLongX ? offset : 0, roomDesc.height, hallLongX ? 0 : offset);
+      group.add(chandelier);
+      animatedObjects.chandeliers.push(chandelier);
 
-    createRoomLight(group, roomDesc.height, 18, 0xffe6bd);
+      const light = createRoomLight(group, roomDesc.height, numFixtures > 1 ? 20 : 18, 0xffe6bd);
+      light.position.set(hallLongX ? offset : 0, roomDesc.height - 1.4, hallLongX ? 0 : offset);
+      light.distance = hallLen >= 18 ? 28 : 22;
+    }
 
     const dust = createGoldenDustMotes(
       { width: roomDesc.width - 2.4, depth: roomDesc.depth - 2.4, height: roomDesc.height },
