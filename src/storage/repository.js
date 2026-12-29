@@ -33,12 +33,18 @@ function saveBundledOverrides(data) {
 
 /**
  * Load shared bundled photos committed in public/memories/manifest.json.
- * These are visible immediately on every device (even without cloud Blob setup).
+ * Uses a versioned query + no-store so browsers never cling to a stale manifest after a deploy.
  */
+const MANIFEST_VERSION = '20261229-94';
+
 async function loadBundledPhotos() {
   if (bundledCache !== null) return bundledCache;
   try {
-    const res = await fetchJsonWithTimeout('/memories/manifest.json', {}, 3500);
+    const res = await fetchJsonWithTimeout(
+      `/memories/manifest.json?v=${MANIFEST_VERSION}`,
+      { cache: 'no-store' },
+      5000
+    );
     if (res.ok) {
       const data = await res.json();
       bundledCache = Array.isArray(data?.photos) ? data.photos : [];
